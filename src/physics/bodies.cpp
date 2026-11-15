@@ -472,6 +472,8 @@ int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
     b.touching = true;
     b.theta = 0;
     b.omega = 0;
+    b.waterline = INT64_MAX;
+    b.lift = 0;
     b.shape.clear();
     b.at.clear();
 
@@ -1211,6 +1213,7 @@ void Grid::apply_body_forces(Body& b) {
     const uint8_t here = tip_epoch;
 
     b.vy += BODY_GRAVITY;
+    b.lift = 0;
 
     // Air drag, against the speed and growing with its square.
     const int64_t speed = isqrt(b.vx * b.vx + b.vy * b.vy);
@@ -1309,7 +1312,10 @@ void Grid::apply_body_forces(Body& b) {
         sides[i] = water_rows[i] == INT_MAX
                        ? NO_WATER
                        : static_cast<int64_t>(water_rows[i] + 1) * ONE - water_fills[i];
-    if ((sides[0] == NO_WATER && sides[1] == NO_WATER) || cell_w == 0) return;
+    if ((sides[0] == NO_WATER && sides[1] == NO_WATER) || cell_w == 0) {
+        b.waterline = NO_WATER;
+        return;
+    }
 
     // With liquid on both sides, the higher waterline, but never more than
     // WATERLINE_SLACK above the lower one. A body in a pond has the pond on both
@@ -1327,7 +1333,17 @@ void Grid::apply_body_forces(Body& b) {
     const int64_t lower = sides[0] == NO_WATER   ? sides[1]
                           : sides[1] == NO_WATER ? sides[0]
                                                  : std::max(sides[0], sides[1]);
-    const int64_t waterline = std::max(higher, lower - WATERLINE_SLACK);
+    const int64_t seen = std::max(higher, lower - WATERLINE_SLACK);
+
+    // Not what it sees this step but that eased in (WATERLINE_EASE): the water
+    // beside a bobbing raft is still on its way back from the raft's last bob.
+    // Taken outright the first step it is in liquid, so a body landing in a
+    // pond is lifted by the pond as it was, not by the splash it makes.
+    if (b.waterline == NO_WATER)
+        b.waterline = seen;
+    else
+        b.waterline += mulq(WATERLINE_EASE, seen - b.waterline);
+    const int64_t waterline = b.waterline;
 
     // Archimedes: lifted by the weight of the liquid it displaces, at the centre
     // of what it displaces -- which is what turns a tilted plank back level, since
@@ -1352,6 +1368,7 @@ void Grid::apply_body_forces(Body& b) {
             mulq(liquid_weight * share, static_cast<int64_t>(2 * x + 1) * ONE / 2 - b.cx);
     }
     if (under == 0) return;
+    b.lift = lift;
 
     // With the liquid it carries along, it is this heavy to anything trying to
     // change its motion (LIQUID_ADDED_MASS), though only its own weight pulls it
@@ -1378,7 +1395,15 @@ void Grid::apply_body_forces(Body& b) {
     const int64_t n = static_cast<int64_t>(b.at.size());
     b.vx -= b.vx * (LIQUID_DRAG * under / ONE) / (256 * n);
     b.vy -= b.vy * (LIQUID_DRAG * under / ONE) / (256 * n);
-    b.omega -= b.omega * (LIQUID_SPIN_DRAG * under / ONE) / (256 * n);
+    // The spin's share rounded away from zero, not toward it: a slow turn's
+    // share of a step is under one unit of 16.16, truncated to nothing, and a
+    // raft rocking slowly enough was never slowed at all.
+    const int64_t spin_drag = b.omega * (LIQUID_SPIN_DRAG * under / ONE);
+    const int64_t spin_den = 256 * n;
+    b.omega -= (spin_drag + (spin_drag > 0   ? spin_den - 1
+                             : spin_drag < 0 ? 1 - spin_den
+                                             : 0)) /
+               spin_den;
     b.touching = true;
 }
 

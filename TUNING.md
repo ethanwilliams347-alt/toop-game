@@ -212,6 +212,7 @@ what each scene does in numbers and pictures; run it after turning any of these.
 | `LIQUID_FORM_DRAG` | [grid.h](src/physics/grid.h) | 5 | Speed-squared drag in liquid, applied as v / (1 + k v). Sets terminal speed: an 8x6 stone sinks at about 0.6 cells/step. Higher sinks slower and slaps harder into a pool. |
 | `LIQUID_ADDED_MASS` | [grid.h](src/physics/grid.h) | 1 | Share of the displaced liquid's weight a body must move along with itself. Why stone gathers speed instead of starting at it, and wood held under rises gently instead of popping. |
 | `WATERLINE_SLACK` | [grid.h](src/physics/grid.h) | 3/4 cell | How far above the liquid on a floating body's lower side the waterline it is lifted by may stand. Higher believes more of the side-to-side bob (rafts with a rider buck); lower sinks a raft by the bob and leaves a splashed block bobbing longer. |
+| `WATERLINE_EASE` | [grid.h](src/physics/grid.h) | 1/128 a step | How fast the waterline a floating body is lifted by follows the water it sees beside it. Higher follows the water lagging its own bob, which pumps a raft in a narrow pond into bobbing for ever (1/32 still did); lower is slower to notice a pond filling or draining. |
 | `FLOAT_SLEEP_DRIFT` | [grid.h](src/physics/grid.h) | 1/8 cell | `BODY_SLEEP_DRIFT` for a body held only by liquid. At 1/2 a floater was stopped mid-bob, found floating and relaunched -- the pop. |
 | `REST_SQUARE_ANGLE` | [grid.h](src/physics/grid.h) | 1/10 rad | A body coming to rest within about six degrees of a quarter turn is set down exactly square, so its cells match its sprite and the hand-back does not jump. 0 leaves every rest at its own angle. |
 | `SETTLE_STEPS` | [present.h](src/present/present.h) | 10 | Steps over which a body's sprite eases onto the pose its cells will take. Shorter snaps; longer looks like sliding into place. Presentation only. |
@@ -641,6 +642,19 @@ Record adjustments to tuning parameters and their rationale here.
   1, 2 against `collapse_test` and `player_test`: only 3/4 passed both (see the
   comment in grid.h for what each other value broke), so this sits in a narrow
   band and is worth re-checking when buoyancy or the rider coupling changes.
+- **2026-11-15 -- `WATERLINE_EASE` 1/128 (new).** Playtest: a slab in a pond
+  only a few cells wider than it bobbed about a cell from peak to peak and never
+  less, until `BODY_MAX_STEPS` froze it (body_probe `bob`: gap 3, 40 half-cycles
+  of 0.6-1.8 cells; gap 5 at rest after 919 steps). The water beside the slab
+  lags it -- a row of sinking puts water on its top, which runs into the gaps
+  and drains back under it only on the way up -- so the lift was higher rising
+  than sinking and fed every bob; doubling `LIQUID_DRAG` did not stop it. The
+  waterline is now eased toward what the body sees. Swept 1/32 (gap-3 ponds still
+  ran to 1800 steps), 1/64 (up to 654), 1/128 (every narrow pond in `pile` at rest
+  within 280). With it the suite passes at `WATERLINE_SLACK` 1/2, 2/3, 3/4, 4/5
+  and 1, so the slack is no longer a one-value band. Also: `carried_liquid` now
+  uses the lift `apply_body_forces` computed (the same waterline and mass), and
+  spin drag rounds away from zero so a slow rock is still slowed.
 - **2026-11-14 — `MAX_SHOVE_SPEED` 150 (new).** Playtest 4.3: the player was
   sometimes flung far too hard. A body shoving the box handed over its edge
   speed whole (centre plus spin times reach), and stepping off a spinning body

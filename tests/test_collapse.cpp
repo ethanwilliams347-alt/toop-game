@@ -1099,6 +1099,66 @@ int main() {
               highest >= 60, "bottom rose to row " + std::to_string(highest) + ", surface 60");
     }
 
+    // --- a slab in a narrow pond stops bobbing ---
+    // Playtest: a slab in a pond only a few cells wider than it bobbed a cell
+    // from peak to peak, never less, until BODY_MAX_STEPS froze it mid-bob. The
+    // water beside it answers its motion late -- what a row of sinking puts on
+    // top of it runs off into the gaps and takes the whole way back up to flow
+    // under it again -- so lifted by the water it saw, it was lifted harder
+    // rising than sinking, and gained on every bob (WATERLINE_EASE). Every bob
+    // has to be no bigger than the first, and the slab at rest in ten seconds.
+    // body_probe's `bob` scene logs the same ponds a step at a time.
+    for (const int gap : {3, 5, 8}) {
+        for (const int drop : {2, 10, 30}) {
+            Grid g(240, 100);
+            fill(g, 0, 90, 239, 99, ElementType::Wall);
+            fill(g, 0, 40, 59 - gap, 89, ElementType::Wall);
+            fill(g, 90 + gap, 40, 239, 89, ElementType::Wall);
+            fill(g, 60 - gap, 60, 89 + gap, 89, ElementType::Water);
+            fill(g, 60, 56 - drop, 89, 59 - drop, ElementType::Wood);
+            nudge(g, 70, 55 - drop);
+            // The fastest it moves in each half of a bob -- from one turn, where
+            // its vertical speed changes sign, to the next -- once the plunge is
+            // over. Speed rather than height, because a slab plunged deep comes
+            // back up in a slow creep as the water it sank under runs off it,
+            // which turns little and goes far.
+            std::vector<int64_t> peaks;  // 16.16 cells per step
+            int64_t last_vy = 0, fastest = 0;
+            int rest = -1;
+            for (int s = 1; s <= 600 && rest < 0; ++s) {
+                g.update();
+                if (g.tipping_count() == 0) {
+                    if (s > 30) rest = s;
+                    continue;
+                }
+                const int64_t vy = g.body_state(0).vy;
+                if (s > 60 && (last_vy < 0) != (vy < 0)) {
+                    peaks.push_back(fastest);
+                    fastest = 0;
+                }
+                fastest = std::max<int64_t>(fastest, vy < 0 ? -vy : vy);
+                last_vy = vy;
+            }
+            // peaks[0] is the plunge's tail, cut off at step 60; the first whole
+            // half-bob is peaks[1].
+            int64_t first = 0, worst = 0;
+            for (size_t i = 1; i < peaks.size(); ++i) {
+                if (i == 1)
+                    first = peaks[i];
+                else
+                    worst = std::max(worst, peaks[i]);
+            }
+            const std::string at =
+                "pond gap " + std::to_string(gap) + ", dropped from " + std::to_string(drop) + ": ";
+            check((at + "a slab in a narrow pond comes to rest within 10 s").c_str(), rest > 0,
+                  "at rest at step " + std::to_string(rest) + ", " + std::to_string(peaks.size()) +
+                      " turns");
+            check((at + "and no bob after the first is faster than it").c_str(), worst <= first,
+                  "first half-bob peak speed " + std::to_string(first) +
+                      "/65536 cells a step, fastest after " + std::to_string(worst));
+        }
+    }
+
     // --- a plunge splashes, and the splash is water like any other ---
     // The same drop, watched every step. A body pushes the water it enters out
     // beside itself with its own momentum, and water thrown up fast enough

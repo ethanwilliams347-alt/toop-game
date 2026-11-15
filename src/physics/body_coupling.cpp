@@ -163,38 +163,14 @@ bool Grid::wake_for_push(int idx, int64_t jx, int64_t jy) {
 }
 
 int64_t Grid::carried_liquid(const Body& b) const {
-    // apply_body_forces marks a body touching when it is in liquid (or against
-    // something); one touching nothing is in the air and carries none.
-    if (!b.touching) return 0;
-    int water_row = INT32_MAX;
-    int64_t water_fill = 0;
-    int liquid_weight = 0;
-    for (const int idx : b.at) {
-        const int y = idx / width;
-        const int x = idx - y * width;
-        for (int side = -1; side <= 1; side += 2) {
-            if (!is_within_bounds(x + side, y)) continue;
-            const Element& e = cells[idx + side];
-            if (!is_liquid(e.type)) continue;  // a liquid cell is never the body's own
-            const int64_t fill = static_cast<int64_t>(e.mass) * ONE / LIQUID_FULL;
-            if (y < water_row || (y == water_row && fill > water_fill)) {
-                water_row = y;
-                water_fill = fill;
-            }
-            liquid_weight = std::max<int>(liquid_weight, material_of(e.type).weight);
-        }
-    }
-    if (water_row == INT32_MAX) return 0;
-    // Whole cells against the waterline, without the continuous offset
-    // apply_body_forces refines it by: a push is judged against a step's motion,
-    // and a cell's rounding is far inside how exactly a push is ever aimed.
-    const int64_t waterline = static_cast<int64_t>(water_row + 1) * ONE - water_fill;
-    int64_t under = 0;
-    for (const int idx : b.at) {
-        const int64_t y = idx / width;
-        under += std::clamp<int64_t>((y + 1) * ONE - waterline, 0, ONE);
-    }
-    return liquid_weight * under / ONE * LIQUID_ADDED_MASS / ONE;
+    // The lift apply_body_forces gave it this step, against the same eased,
+    // per-side waterline, so what a push has to move is exactly what that
+    // divides the lift by: its own mass plus LIQUID_ADDED_MASS of the lift.
+    // This once found its own waterline, the highest liquid beside the body,
+    // which a raft's own splash or a film down one side set a row or more above
+    // the one it floats at: a rider weighed on the raft as if against a raft
+    // carrying more water than it does, so it barely sank under them.
+    return b.lift * LIQUID_ADDED_MASS / ONE / ONE;
 }
 
 void Grid::apply_queued_impulses() {
