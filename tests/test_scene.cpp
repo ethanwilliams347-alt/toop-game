@@ -202,6 +202,40 @@ int main() {
               "placed=" + std::to_string(placed));
     }
 
+    // --- a scene's liquids set the colour new liquid is made in ---
+    //
+    // The playtest bug: water the brush added was the material table's teal next
+    // to a pond the art had painted dark slate. The scene's most common water
+    // colour is the palette colour, a stray shoreline pixel does not win it, solids
+    // keep the table's jitter, and a reset grid forgets the palette.
+    {
+        Grid g(10, 10, 123);
+        Scene s;
+        s.width = 4;
+        s.height = 1;
+        s.materials = {ElementType::Water, ElementType::Water, ElementType::Water,
+                       ElementType::Wall};
+        s.albedo = {0xFF1A2932, 0xFF1A2932, 0xFF556677, 0xFF111111};
+        load_scene(g, s, 0, 0);
+
+        g.set_element(5, 5, ElementType::Water);
+        check("water made after a scene loads takes the scene's most common water colour",
+              g.get_element(5, 5).color == 0xFF1A2932);
+        check("...and Oil, which the scene doesn't paint, keeps the table colour",
+              g.palette_color(ElementType::Oil) == 0);
+        check("...and solids are not overridden", g.palette_color(ElementType::Wall) == 0);
+
+        g.reset(123);
+        g.set_element(5, 5, ElementType::Water);
+        check("a reset grid forgets the scene's palette",
+              g.palette_color(ElementType::Water) == 0 && g.get_element(5, 5).color != 0xFF1A2932);
+
+        Grid fresh(10, 10, 123);
+        fresh.set_element(5, 5, ElementType::Water);
+        check("...and paints water as a grid that never loaded a scene does",
+              g.get_element(5, 5).color == fresh.get_element(5, 5).color);
+    }
+
     // --- a scene that names no material is reported as such ---
     //
     // The signal that was missing. "Parsed without error" and "put something in the

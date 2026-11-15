@@ -2,6 +2,7 @@
 #include "element.h"
 #include "random.h"
 #include "fixed_trig.h"
+#include <array>
 #include <vector>
 #include <cstdint>
 
@@ -78,6 +79,20 @@ public:
 
     void set_element(int x, int y, ElementType type);
     void paint(int x, int y, ElementType type, uint32_t color);
+
+    // The colour set_element gives `type` from now on, in place of the material
+    // table's jittered one -- or 0 to go back to the table. A scene sets it for
+    // its liquids (load_scene) so that water the brush or a reaction makes is the
+    // same colour as the water the map was drawn with; without it, brush water was
+    // the table's bright teal in a pond the art had painted dark slate, and the two
+    // sat side by side in one pool. Used verbatim, with no jitter, because the
+    // authored water it has to match is one flat colour. reset() clears it, so a
+    // palette never outlives the map that set it. Opaque colours only: 0 is the
+    // "unset" mark, and every colour a scene authors has alpha 0xFF.
+    void set_palette_color(ElementType type, uint32_t color) {
+        palette[static_cast<size_t>(type)] = color;
+    }
+    uint32_t palette_color(ElementType type) const { return palette[static_cast<size_t>(type)]; }
 
     // The brush's write path, and the only one that conserves what was already
     // standing in the cell. set_element overwrites, which is right for every other
@@ -338,6 +353,10 @@ private:
     // buffer (pixels) that SDL reads directly.
     std::vector<Element> cells;
     std::vector<uint32_t> pixels;
+
+    // Per-material colour overrides for set_element; see set_palette_color. 0 is
+    // unset, which is every entry on a fresh grid.
+    std::array<uint32_t, static_cast<size_t>(ElementType::Count)> palette{};
 
     bool is_within_bounds(int x, int y) const;
     int get_index(int x, int y) const;
