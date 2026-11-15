@@ -135,6 +135,7 @@ void Grid::reset(uint64_t seed) {
 
     std::fill(cells.begin(), cells.end(), Element{});
     std::fill(pixels.begin(), pixels.end(), material_of(ElementType::Empty).color);
+    palette.fill(0);
 
     // Both go back to empty, same as a fresh grid's -- see the comment on these two
     // members for why there are two rather than one.
@@ -345,7 +346,9 @@ uint32_t Grid::jittered_color(const Material& mat, uint64_t index) const {
 void Grid::set_element(int x, int y, ElementType type) {
     if (!is_within_bounds(x, y)) return;
     const int idx = get_index(x, y);
-    place(x, y, type, jittered_color(material_of(type), static_cast<uint64_t>(idx)));
+    const uint32_t authored = palette[static_cast<size_t>(type)];
+    place(x, y, type,
+          authored != 0 ? authored : jittered_color(material_of(type), static_cast<uint64_t>(idx)));
 }
 
 void Grid::paint(int x, int y, ElementType type, uint32_t color) {
