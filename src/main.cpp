@@ -1,19 +1,19 @@
 // The game: the frame loop, the input pump, and the wiring between the parts
 // that do the work. The parts that live elsewhere, each with its own suite:
 //
+//   game/session.h      one fixed step, and the recording of it (replay_test)
 //   game/level.h        putting a world together for a scene (headless; level_test)
 //   present/present.h   what the frame shows, from a const Run (present_test)
 //   shell/shell.h       render targets, display modes, textures from assets
 //   render/frame.h      the world layers, in order (golden_frame_test)
 //
 // The SDL event switch is still here. It is dispatch to state this function owns
-// -- the menu, the debug keys, the recorder, the scene index -- and moving it
+// -- the menu, the debug keys, the scene index -- and moving it
 // behind a function would mean handing all of that over by reference, which is
 // the lambda soup in another file. Its decisions are already in
 // game/settings_menu.h and game/debug_view.h, which have suites.
 #include <SDL.h>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,11 +24,11 @@
 #include "game/camera.h"
 #include "game/debug_view.h"
 #include "game/display.h"
-#include "game/input_log.h"
 #include "game/level.h"
 #include "game/pacer.h"
 #include "game/run.h"
 #include "game/scene_activation.h"
+#include "game/session.h"
 #include "game/settings_menu.h"
 #include "render/backdrop_set.h"
 #include "render/cell_pack.h"
@@ -440,45 +440,11 @@ int main(int argc, char* argv[]) {
     const uint64_t world_seed = (static_cast<uint64_t>(rd()) << 32) | rd();
     std::printf("World seed: %llu\n", static_cast<unsigned long long>(world_seed));
 
-    Run run(GRID_WIDTH, GRID_HEIGHT, world_seed);  // starts fully Empty, player mid-air
-                                                  // - boot::stand_player_on_ground below
-                                                  // is what puts it down, once there is
-                                                  // terrain to put it on
-    
-    // The world's size and paradigm are variables, not the two constants at the
-    // top of this file. boot::GRID_WIDTH/HEIGHT are still the engine default and
-    // still what Run is built with; a scene row may replace them, and everything
-    // downstream of the camera has to be stated against these rather than against
-    // the constants. A site left reading GRID_WIDTH after a scene of a different
-    // size loads either clamps the camera to the wrong rectangle or uploads pixels
-    // from outside the grid.
-    int world_w = GRID_WIDTH;
-    int world_h = GRID_HEIGHT;
-    bool world_unclamped = false;
-    // --- the session recorder ---
-    //
-    // Recording is always on, and F9 saves what has been recorded so far. The
-    // alternative -- F9 starts recording -- does not work: a log has to begin at a
-    // world state the replay can rebuild, and the only such state is the one right
-    // here, before the first step. A recording started two minutes in would replay
-    // from the scene as loaded into inputs that assume two minutes of dug tunnels
-    // and poured water.
-    //
-    // The cost of always-on is one Input per fixed step and no work per step beyond
-    // the copy. The cap below is what keeps that a fact rather than a hope; it stops
-    // recording rather than dropping the oldest steps, because a log missing its
-    // middle is not a session and there is no honest way to replay one.
-    input_log::Log recording;
-    recording.header.grid_w = GRID_WIDTH;
-    recording.header.grid_h = GRID_HEIGHT;
-    recording.header.seed = world_seed;
-    // scene_cells and the start fingerprint are filled after the world is built,
-    // not here. The world is put together by activate_scene below, and a header
-    // written before it would describe a world that does not exist yet -- which is
-    // precisely the "log that replays into the wrong world" failure the
-    // fingerprint exists to catch.
-    constexpr size_t MAX_RECORDED_STEPS = 60 * 60 * 30;  // half an hour of play
-    bool recording_full = false;
+    // The world, the recording of it and the commands waiting for a step
+    // (game/session.h). Empty, with the player in mid-air, until activate_scene
+    // below puts a level in it.
+    Session session(world_seed);
+    const Run& run = session.run();
 
     // Shown under the HUD for a few seconds after F9, because a save that reports
     // only on stdout is a save a player in a fullscreen window cannot see happen.
@@ -555,9 +521,6 @@ int main(int argc, char* argv[]) {
         for (const std::string& e : loaded.errors) std::fprintf(stderr, "ERROR: %s\n", e.c_str());
         const scene_activation::Resolved resolved = scene_activation::resolve(
             def, loaded.scene.width, loaded.scene.height, GRID_WIDTH, GRID_HEIGHT, view_scale);
-        world_unclamped = resolved.unclamped;
-        world_w = resolved.world_w;
-        world_h = resolved.world_h;
 
         // The scene's screen scale, applied before anything measured in cells.
         // Both the render targets and the camera's viewport are functions of it,
@@ -602,8 +565,7 @@ int main(int argc, char* argv[]) {
         // The world itself: one call, shared with the replay bench and the tests,
         // so there is no second path that puts a world together. See game/level.h
         // for what it does and why it is not here.
-        const level::Report built =
-            level::start(run, resolved, def, loaded.scene, loaded.level, world_seed);
+        const level::Report built = session.start(resolved, def, loaded.scene, loaded.level);
         for (const level::Line& line : level::describe(built, def)) {
             if (line.warning)
                 std::fprintf(stderr, "WARNING: %s\n", line.text.c_str());
@@ -615,19 +577,6 @@ int main(int argc, char* argv[]) {
         // stamped. Render-only, so not part of what level::start rebuilds.
         load_props_for(def);
         plant_props_now(def);
-
-        // The world is new, so a log of inputs into the old one is not a log of
-        // anything.
-        recording.steps.clear();
-        // Re-stated here as well as at boot, because a scene may resize the grid.
-        // A header naming the old dimensions would describe a world the log
-        // cannot replay into.
-        recording.header.grid_w = run.grid.get_width();
-        recording.header.grid_h = run.grid.get_height();
-        recording.header.scene = def.name;
-        recording.header.scene_cells = built.scene_cells;
-        recording.header.start_fingerprint = input_log::fingerprint(run);
-        recording_full = false;
     };
     activate_scene(active_scene);
 
@@ -636,28 +585,15 @@ int main(int argc, char* argv[]) {
 
     ElementType current_brush = ElementType::Sand;
     int brush_size = 3;
-    // The one-shots key presses have asked for and no step has taken yet (T, Y, U,
-    // I, F6), oldest first. A queue rather than one slot, because a slot keeps only
-    // the last request: a ghoul then a troll while paused spawned the troll and
-    // silently lost the ghoul. Each step takes at most one -- Input carries one command per step,
-    // which is what the session log records -- so a burst drains over consecutive
-    // steps in the order it was pressed.
-    //
-    // Fixed, for the step loop's no-allocation rule; a press with the queue full is
-    // reported rather than dropped quietly.
-    constexpr int COMMAND_QUEUE_SIZE = 8;
-    std::array<Command, COMMAND_QUEUE_SIZE> command_queue{};
-    int command_head = 0, command_count = 0;
+    // The one-shots key presses ask for (T, Y, U, I, F6) wait in the session for a
+    // step to take them; a press that finds no room is reported rather than
+    // dropped quietly.
     auto queue_command = [&](const Command& c) {
-        if (command_count == COMMAND_QUEUE_SIZE) {
+        if (!session.queue_command(c))
             std::fprintf(stderr,
                          "WARNING: %d commands are already waiting for a step; "
                          "this key press is ignored.\n",
-                         COMMAND_QUEUE_SIZE);
-            return;
-        }
-        command_queue[static_cast<size_t>((command_head + command_count) % COMMAND_QUEUE_SIZE)] = c;
-        ++command_count;
+                         Session::COMMAND_QUEUE_SIZE);
     };
 
     // The settings menu is a state, not an overlay with a flag: while it is open
@@ -745,16 +681,6 @@ int main(int argc, char* argv[]) {
     double fps_timer = 0.0;
     int fps_display = 0;
 
-    // Previous frame's sub-cell player position, for render interpolation. The
-    // simulation steps at 60 Hz and the display may run far faster, so each
-    // simulated position is shown for several frames and the motion steps visibly
-    // even once the sub-cell remainder is accounted for. Updated inside the step
-    // loop so it always holds the state one step behind the current one --
-    // including on frames where no step runs at all, which is most of them at a
-    // high refresh rate.
-    float prev_player_x = present::player_visual(run.player).x;
-    float prev_player_y = present::player_visual(run.player).y;
-
     // --- the debug tooling ---------------------------------------------
     //
     // The state and every decision in it are in game/debug_view.h, which is SDL-free
@@ -769,11 +695,9 @@ int main(int argc, char* argv[]) {
     // restart and the scene key, because they are the same reset and two copies of
     // it is how one of them comes to miss a line.
     //
-    // The body is somewhere else entirely now, so last step's drawn position is not
-    // something to ease away from, and nothing else would stop it: interpolation
-    // snaps only on a step the body reports as a teleport (pacer::interpolate), and
-    // a rebuilt world is not a step. The walk cycle and the accumulator start over
-    // for the same reason: neither is about the new world.
+    // The walk cycle and the accumulator start over because neither is about the
+    // new world. The position the figure is eased from does too, and that is
+    // Session::start's to do.
     //
     // `new_scene` decides the free camera, and it is the one way the two callers
     // differ. A detached camera after a scene switch is looking at a world that no
@@ -784,8 +708,6 @@ int main(int argc, char* argv[]) {
     // Ctrl+R is a debugging key, and re-attaching would throw away where you were
     // looking.
     auto reset_presentation = [&](bool new_scene) {
-        prev_player_x = present::player_visual(run.player).x;
-        prev_player_y = present::player_visual(run.player).y;
         anim_state = player_anim::State{};
         frame_pacer.accumulator = 0.0;
         if (new_scene && debug.free_camera) debug.attach_camera();
@@ -800,13 +722,8 @@ int main(int argc, char* argv[]) {
     // does not own the level, main.cpp does -- and the objective has to be
     // re-derived because the terrain it was scanned off has just been rebuilt.
     //
-    // The recording starts over too, and that is what keeps the replay guarantee
-    // intact. A session log replays by rebuilding the world from the seed and the
-    // scene and replaying the inputs into it; a log that spanned a reset would
-    // replay into a world several minutes of play deep, and the bench could not tell
-    // that from a stale log. Resetting on the same seed and re-stamping the same
-    // scene reproduces the world the recording started in exactly. saved_logs is
-    // deliberately not reset, so a second save still writes a new file.
+    // The recording starts over too, for the reason at Session::start. saved_logs
+    // is deliberately not reset, so a second save still writes a new file.
     auto restart_run = [&]() {
         // Delegated rather than duplicated. Re-stamping the scene and re-placing
         // the objective here would be the same lines activate_scene runs, minus
@@ -817,43 +734,9 @@ int main(int argc, char* argv[]) {
         reset_presentation(false);
     };
 
-    // Steps taken since launch, for the cells' look only (water's caustics and
-    // wobble, lit::CellLook::step). Counted here, never read by the simulation,
-    // and free to wrap.
-    uint32_t render_steps = 0;
-
-    // Exactly one fixed step, and the only place one happens.
-    //
-    // Extracted so that the pause's single-step and the frame pacer run the same
-    // code rather than two copies of it. A second copy under the step key is how the
-    // recorder ends up fed by one path and not the other, and a session log missing
-    // the steps taken while paused is not a session: it replays into a world those
-    // steps had changed.
-    //
-    // The accumulator is deliberately not touched here. Time is the pacer's
-    // business, and a single-step is a step that no time was spent on.
-    auto advance_one_step = [&](const Input& step_input) {
-        ++render_steps;
-        prev_player_x = present::player_visual(run.player).x;
-        prev_player_y = present::player_visual(run.player).y;
-
-        // Captured here, inside the one place a step happens, and this placement
-        // is the whole of what makes the log replayable. One record per step,
-        // never per rendered frame: the same session played at any frame rate
-        // produces the same list of records, because there is no sampling left in
-        // it. Recording in the input-building block instead would store one
-        // record per frame and put the frame rate back into the measurement.
-        if (recording.steps.size() < MAX_RECORDED_STEPS) {
-            recording.steps.push_back(step_input);
-        } else if (!recording_full) {
-            recording_full = true;
-            std::fprintf(stderr, "Session recording stopped at %d steps (half an hour); "
-                                 "F9 still writes what was recorded up to that point.\n",
-                         static_cast<int>(MAX_RECORDED_STEPS));
-        }
-
-        run.step(step_input);
-
+    // The walk cycle's half of a step, run once after each Session::step and
+    // nowhere else. Not inside Session, which src/game/ keeps free of drawing.
+    auto tick_animation = [&]() {
         // The animation clock. Advanced here, inside the one place a step
         // happens, and nowhere else -- see the timing note at the top of
         // render/player_anim.h. Driving it from the render loop would make the
@@ -995,7 +878,7 @@ int main(int argc, char* argv[]) {
                 // An enemy at the cursor. A development key like the brush, and a
                 // request rather than a call on the Run: the spawn changes the world,
                 // so it has to arrive through Input and be in the recording. See
-                // command_queue for how it reaches a step.
+                // Session::queue_command for how it reaches a step.
                 //
                 // The spawn keys are a run along the top letter row from T -- ghoul,
                 // troll, fish, angler -- rather than one key per name's initial. A
@@ -1090,7 +973,7 @@ int main(int argc, char* argv[]) {
                         debug.detach_camera(static_cast<float>(run.player.center_x()),
                                             static_cast<float>(run.player.center_y()),
                                             mode.padded_w(view_scale), mode.padded_h(view_scale),
-                                            world_w, world_h);
+                                            session.world_w(), session.world_h());
                     }
                 }
                 // Cycles to the next scene in assets/scenes.txt. A function key
@@ -1117,14 +1000,6 @@ int main(int argc, char* argv[]) {
                 // a hotbar slot, and a key that saves a file is a bad thing to hit
                 // while reaching for sand.
                 if (e.key.keysym.sym == SDLK_F9 && !repeat) {
-                    // The end state is captured at the moment of writing, not at the end
-                    // of the session, because this is the end of the recording being
-                    // written -- the replay has to check against the world the last
-                    // recorded step produced.
-                    recording.header.end_fingerprint = input_log::fingerprint(run);
-                    recording.header.end_player_x = run.player.cell_x();
-                    recording.header.end_player_y = run.player.cell_y();
-
                     // A second save in one session does not overwrite the first: two
                     // takes of a session are two measurements, and the interesting one
                     // is often the earlier.
@@ -1133,12 +1008,13 @@ int main(int argc, char* argv[]) {
                         : "session_" + std::to_string(saved_logs + 1) + ".rec";
 
                     std::string log_error;
-                    if (input_log::write(path.c_str(), recording, &log_error)) {
+                    if (session.save_recording(path.c_str(), &log_error)) {
                         saved_logs++;
                         record_notice = "SAVED " + path + "  " +
-                                        std::to_string(recording.steps.size()) + " STEPS";
+                                        std::to_string(session.recording().steps.size()) + " STEPS";
                         std::printf("Recorded session written to %s: %d steps, seed %llu\n",
-                                    path.c_str(), static_cast<int>(recording.steps.size()),
+                                    path.c_str(),
+                                    static_cast<int>(session.recording().steps.size()),
                                     static_cast<unsigned long long>(world_seed));
                     } else {
                         record_notice = "COULD NOT SAVE THE SESSION LOG";
@@ -1193,8 +1069,8 @@ int main(int argc, char* argv[]) {
             const float speed = DebugView::PAN_CELLS_PER_SECOND *
                                 (fast ? DebugView::PAN_FAST_MULTIPLIER : 1.0f) *
                                 static_cast<float>(frame_time);
-            debug.pan(pan_x * speed, pan_y * speed, mode.padded_w(view_scale), mode.padded_h(view_scale),
-                      world_w, world_h);
+            debug.pan(pan_x * speed, pan_y * speed, mode.padded_w(view_scale),
+                      mode.padded_h(view_scale), session.world_w(), session.world_h());
         }
 
         // The viewport follows the player, clamped at the world's edges. Recomputed
@@ -1208,12 +1084,13 @@ int main(int argc, char* argv[]) {
             // not an oversight: debug.pan already clamps its own centre to the world
             // rect, so an unclamped follow here would disagree with the thing feeding
             // it. This camera is for inspecting the world that exists.
-            camera.follow(debug.cam_x, debug.cam_y,
-                          mode.padded_w(view_scale), mode.padded_h(view_scale), world_w, world_h);
+            camera.follow(debug.cam_x, debug.cam_y, mode.padded_w(view_scale),
+                          mode.padded_h(view_scale), session.world_w(), session.world_h());
         } else {
             camera.follow_mode(static_cast<float>(run.player.center_x()),
                                static_cast<float>(run.player.center_y()), mode.padded_w(view_scale),
-                               mode.padded_h(view_scale), world_w, world_h, world_unclamped);
+                               mode.padded_h(view_scale), session.world_w(), session.world_h(),
+                               session.unclamped());
         }
 
         // Handle continuous mouse pressing.
@@ -1279,42 +1156,43 @@ int main(int argc, char* argv[]) {
         const int steps = frame_pacer.steps(
             frame_time,
             pacer::world_advances(screen == Screen::Settings, run_over, debug.paused));
-        // Commands are one-shots carried on a per-frame sample, so each step that
-        // runs takes the oldest waiting one and the rest run without. A frame that
-        // runs no steps -- paused, or in the menu -- leaves them queued for the next
-        // frame that does, rather than losing the keypresses.
-        auto step_taking_command = [&]() {
-            input.command = Command{};
-            if (command_count > 0) {
-                input.command = command_queue[static_cast<size_t>(command_head)];
-                command_head = (command_head + 1) % COMMAND_QUEUE_SIZE;
-                --command_count;
-            }
-            advance_one_step(input);
-            if (input.command.kind == Command::Kind::TogglePoseSnap) {
+        // Every step this frame buys takes the same sample; which waiting command,
+        // if any, goes with each is Session::step's business. A frame that runs no
+        // steps -- paused, or in the menu -- leaves them queued for the next frame
+        // that does, rather than losing the keypresses.
+        auto take_step = [&]() {
+            const Session::StepReport did = session.step(input);
+            tick_animation();
+            if (did.recording_stopped)
+                std::fprintf(stderr,
+                             "Session recording stopped at %d steps (half an hour); "
+                             "F9 still writes what was recorded up to that point.\n",
+                             static_cast<int>(Session::MAX_RECORDED_STEPS));
+            if (did.poses_toggled) {
                 record_notice =
                     run.snapped_poses() ? "ENEMY POSES  SNAPPED" : "ENEMY POSES  SMOOTH";
                 record_notice_timer = 2.0;
             }
-            input.command = Command{};
         };
-        for (int i = 0; i < steps; ++i) step_taking_command();
+        for (int i = 0; i < steps; ++i) take_step();
 
         // The single-step. Outside the pacer's loop and spending none of its time,
         // which is what makes it advance the world by exactly one step and leave the
         // accumulator where the pause left it.
-        while (debug.consume_single_step()) step_taking_command();
+        while (debug.consume_single_step()) take_step();
 
         // Where between the last two simulated states this frame falls, snapped
         // instead on a step the body reports it was relocated rather than moved
         // (Player::teleported -- resolve_overlap's several-cell shove). Both are
-        // game/pacer.h. prev_* still lives outside the loop, which is what lets
+        // game/pacer.h. The previous position is the session's, which is what lets
         // alpha keep climbing on the frames that buy no step at all; the flag is the
-        // last step's, which is the step prev_* was taken from.
+        // last step's, which is the step that position was taken from.
         const float alpha = frame_pacer.alpha(debug.paused);
-        const pacer::Interpolated draw_player = pacer::interpolate(
-            prev_player_x, prev_player_y, present::player_visual(run.player).x,
-            present::player_visual(run.player).y, alpha, run.player.teleported());
+        const present::Point was = present::visual_at(session.prev_cell_x(), session.prev_cell_y(),
+                                                      session.prev_rem_x(), session.prev_rem_y());
+        const present::Point now = present::player_visual(run.player);
+        const pacer::Interpolated draw_player =
+            pacer::interpolate(was.x, was.y, now.x, now.y, alpha, run.player.teleported());
         float draw_player_x = draw_player.x;
         float draw_player_y = draw_player.y;
 
@@ -1333,7 +1211,8 @@ int main(int argc, char* argv[]) {
             // backdrop against the world every frame.
             camera.follow_mode(draw_player_x + Player::WIDTH / 2.0f,
                                draw_player_y + Player::HEIGHT / 2.0f, mode.padded_w(view_scale),
-                               mode.padded_h(view_scale), world_w, world_h, world_unclamped);
+                               mode.padded_h(view_scale), session.world_w(), session.world_h(),
+                               session.unclamped());
         }
 
         // The camera's view of the grid, into the cell texture. Clamped to the grid's
@@ -1438,7 +1317,8 @@ int main(int argc, char* argv[]) {
         // loaded scene; a corner-anchored set (the bg_valley family) is the painting at the
         // world's top-left, which is an anchor of (0, 0).
         if (backdrop_anchor == backdrop_set::Anchor::Standing)
-            present::stand_backdrop_anchor(backdrop, fp.padded_w, fp.padded_h, world_w, world_h);
+            present::stand_backdrop_anchor(backdrop, fp.padded_w, fp.padded_h, session.world_w(),
+                                           session.world_h());
         // Wall clock, for drifting clouds and rippling water. Render-only; see
         // Params::time_s. Not wrapped: any wrap period that is not a whole number of
         // cloud tiles makes the clouds jump at the wrap, and a float second count
@@ -1469,7 +1349,7 @@ int main(int argc, char* argv[]) {
             mood::fill_cell_look(scene_mood, look);
             look.origin_x = camera.view_x();
             look.origin_y = camera.view_y();
-            look.step = render_steps;
+            look.step = session.steps_taken();
             display.gl->set_cell_look(look);
             display.gl->begin_lit_frame();
             display.gl->set_fog(lf);

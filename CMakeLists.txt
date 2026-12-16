@@ -108,6 +108,7 @@ set(ENGINE_SOURCES
     src/game/run.cpp
     src/game/level.cpp
     src/game/input_log.cpp
+    src/game/session.cpp
     src/scene/scene.cpp
 )
 add_library(slop_engine OBJECT ${ENGINE_SOURCES})
@@ -521,6 +522,23 @@ if(BUILD_TESTING)
     target_include_directories(level_test PRIVATE src tests)
     target_link_libraries(level_test PRIVATE slop_engine slop_scene_props)
     add_test(NAME level_test COMMAND level_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+    # Committed recordings, replayed through Session and compared fingerprint by
+    # fingerprint against the file beside each: the whole game's steps, in shipped
+    # scenes, where every other suite tests one mechanic in a world of its own.
+    # Reads assets/ and tests/fixtures/, so it runs from the source tree.
+    add_executable(replay_test tests/test_replay.cpp)
+    target_include_directories(replay_test PRIVATE src tests)
+    target_link_libraries(replay_test PRIVATE slop_engine slop_scene_props)
+    add_test(NAME replay_test COMMAND replay_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+    # Rewrites replay_test's recordings and fingerprints from the scripts. Not an
+    # add_test(), and never to be one: a test that blesses its own expectations
+    # cannot fail. Run by hand, from the repo root, when a change to the
+    # simulation was meant.
+    add_executable(replay_bless tests/replay_bless.cpp)
+    target_include_directories(replay_bless PRIVATE src tests)
+    target_link_libraries(replay_bless PRIVATE slop_engine slop_scene_props)
 
     # The shell's decisions: the frame pacer's freeze rule, its step count and
     # interpolation alpha, and the settings menu's navigation and selection. All

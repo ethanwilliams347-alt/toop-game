@@ -71,7 +71,7 @@ textures, draw calls.
 | Enemy body shape / hitbox | `src/physics/*_art.h`, `body_art.h` | the art *is* the hitbox |
 | Per-step order, commands, win/loss | `src/game/run.cpp` (`Run::step`) | `src/game/events.h`; `run_test`, `alloc_test` |
 | Scene start-up | `src/game/level.cpp` (`level::start`), `src/game/boot.h`, `scene_activation.h` | `level_test`, `boot_test` |
-| Recording / replay | `src/game/input_log.*` | `grid_bench` replays `session.rec` |
+| Recording / replay | `src/game/session.*` (the step and the recorder), `src/game/input_log.*` (the file), `src/game/replay.h` (rebuilding the world) | `replay_test`, re-blessed by `replay_bless`; `grid_bench` replays `session.rec` |
 | Camera, window modes, `settings.txt` | `src/game/camera.h`, `src/game/display.h` (decisions), `src/shell/shell.*` (SDL calls) | `camera_test`, `boot_test` (start-up choice, size lists, the file) |
 | Debug keys, settings menu | `src/game/debug_view.h`, `src/game/settings_menu.h`, `src/main.cpp` (event switch) | `debug_test`, `shell_test` (the menu) |
 | Asset file format | the parser in `src/scene/` (or `src/render/backdrop_set.*`, `src/render/mood.*`), `src/util/text_record.h` | the file's own header in `assets/`; `*_list_test`, `props_test`, `sprites_test`, `backdrop_set_test`, `mood_test` |
@@ -181,13 +181,17 @@ Arrows point from includer to included.
 - `random.h` -- stateless randomness: f(position, step, seed).
 - `fixed.h`, `fixed_trig.h`, `int_math.h` -- integer arithmetic for all of the above.
 
-### `src/game/` -- the run (SDL-free; `run`, `level`, `input_log` are .cpp, the rest header-only)
+### `src/game/` -- the run (SDL-free; `run`, `session`, `level`, `input_log` are .cpp, the rest header-only)
 
 - `run.h` / `.cpp` -- `Run`: one playthrough; owns `Grid`, `Player`, enemies
   (and the tentacled ones' `Enemy::Chains`, a smaller pool of their own, so
   `Run` is not copyable), quiver, dig tool. `Run::step(const Input&)` advances one step. `Input` is plain
   bools + cursor (no SDL keycodes) and carries one-shot `Command`s, so every
   world change is in the recorded stream.
+- `session.h` / `.cpp` -- `Session`: a `Run` plus its recording, the queue of
+  commands waiting for a step, and the player's previous position. The only
+  thing that steps the game: `main()` and every replay go through it, and it
+  hands out the `Run` const.
 - `events.h` -- what happened in a step (kills, hits, slams, digs) for HUD,
   shake and sound to react to.
 - `level.h` / `.cpp` -- `level::start`: everything between choosing a scene and
@@ -201,7 +205,10 @@ Arrows point from includer to included.
 - `debug_view.h` (pause, single-step, free camera, cell inspector),
   `settings_menu.h` (state machine: values, apply, confirm-or-revert).
 - `input_log.h` / `.cpp` -- `SLOPREC` recording: seed, starting world, one
-  `Input` per step. F9 writes `session.rec`.
+  `Input` per step. F9 writes `session.rec`. Also the fingerprints replays are
+  compared by.
+- `replay.h` -- loads the scene a log names and starts it. Calls the scene
+  loaders, so its users link `slop_scene_props` too.
 
 ### `src/scene/` -- authored files into records (no SDL; each parser rejects a malformed file whole)
 
@@ -354,7 +361,8 @@ Arrows point from includer to included.
 2. **Pace** -- `pacer::Pacer` turns elapsed seconds into N fixed steps;
    `pacer::world_advances` freezes the world while paused, in settings, or after
    the run ends.
-3. **Step** (xN) -- `Run::step(input)`: commands, brush, `Grid::update()`,
+3. **Step** (xN) -- `Session::step(input)` takes the oldest waiting command,
+   records the input and calls `Run::step`: commands, brush, `Grid::update()`,
    player, dig tool, bow and arrows, enemies, win/loss check. Emits `events.h`
    records.
 4. **Interpolate** -- player draw position blended by the pacer's alpha; camera
@@ -471,6 +479,8 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   bloom only adds light, weather stops at solids, the cell look's water lets
   the backdrop through; needs a GL 3.3
   context, returns 77 = skipped without one), `alloc_test` (allocations in a replayed step),
+  `replay_test` (three committed recordings in shipped scenes, fingerprinted
+  along the way; `replay_bless` rewrites them, by hand only),
   `tuning_test` (`TUNING.md` vs. the constants it names), `sdl_boundary_test`.
 - `tests/bench_grid.cpp` -> `grid_bench`: timings incl. a replayed session. Not
   a test.
