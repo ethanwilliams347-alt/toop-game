@@ -238,6 +238,17 @@ add_library(slop_gpu OBJECT ${GPU_SOURCES})
 target_include_directories(slop_gpu PUBLIC src)
 target_link_libraries(slop_gpu PUBLIC SDL2-static)
 
+# The SDL shell: opening a display, render targets, textures from asset files,
+# the cell upload. A library now that a headless tool draws with it as well as the
+# game; everything here calls SDL, and the decisions around it that need none are
+# in game/display.h and the suites behind it.
+set(SHELL_SOURCES
+    src/shell/shell.cpp
+)
+add_library(slop_shell OBJECT ${SHELL_SOURCES})
+target_include_directories(slop_shell PUBLIC src)
+target_link_libraries(slop_shell PUBLIC SDL2-static)
+
 # /MP lets cl compile a library's files side by side, which matters most for
 # slop_engine: every other target waits for it, and its ten files took seven
 # seconds one after another. Only the libraries get it, because every other
@@ -251,22 +262,12 @@ target_link_libraries(slop_gpu PUBLIC SDL2-static)
 # files each. /MP implies /FS, so the ASan build's /Zi PDBs are safe.
 if(MSVC)
     foreach(_lib slop_engine slop_render slop_backdrop slop_scene_props slop_frame slop_present
-                 slop_gpu)
+                 slop_gpu slop_shell)
         target_compile_options(${_lib} PRIVATE /MP)
     endforeach()
 endif()
 
-# The SDL shell: render targets, display modes, textures from asset files, the
-# cell upload. Only the game executable links it -- everything here calls SDL,
-# and every decision it used to make inline now lives behind a suite.
-#
-# With one user it stays a source list rather than a library: there is no
-# second compile to save.
-set(SHELL_SOURCES
-    src/shell/shell.cpp
-)
-
-add_executable(SlopPhysics src/main.cpp ${SHELL_SOURCES})
+add_executable(SlopPhysics src/main.cpp)
 
 target_include_directories(SlopPhysics PRIVATE src)
 
@@ -276,7 +277,7 @@ target_include_directories(SlopPhysics PRIVATE src)
 # that has it (this, golden_frame_test, gl_frame_test, present_test,
 # preview_bodies, preview_backdrop).
 target_link_libraries(SlopPhysics PRIVATE slop_engine slop_render slop_backdrop slop_scene_props
-                      slop_frame slop_present slop_gpu SDL2main SDL2-static)
+                      slop_frame slop_present slop_gpu slop_shell SDL2main SDL2-static)
 
 # main.cpp loads assets by a path relative to the working directory, not
 # relative to the source tree, so they have to sit next to the built executable
