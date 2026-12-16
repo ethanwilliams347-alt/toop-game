@@ -390,8 +390,10 @@ private:
     void step_cell(int x, int y);
 
     // Incremented once per step and stamped onto every cell visited. Wraps at 256,
-    // which is harmless: a cell asleep for an exact multiple of 256 steps is
-    // skipped for a single step and runs the next one.
+    // so a cell asleep for an exact multiple of 256 steps reads as one that has
+    // already moved and is skipped. For a single step, and only because step_cell
+    // re-marks what it skips: the rect that woke the cell is used up by then, and
+    // nothing else would look at it again.
     uint8_t frame_tag = 0;
 
     // The simulation's clock. Distinct from frame_tag above despite both being

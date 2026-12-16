@@ -2178,7 +2178,18 @@ bool Grid::step_steam(int x, int y) {
 
 void Grid::step_cell(int x, int y) {
     Element& current = cells[get_index(x, y)];
-    if (current.type == ElementType::Empty || current.updated_tag == frame_tag) return;
+    if (current.type == ElementType::Empty) return;
+    if (current.updated_tag == frame_tag) {
+        // Already moved this step -- or last stepped some multiple of 256 steps ago,
+        // which the one-byte tag cannot tell apart (see frame_tag). Asking to be
+        // looked at again is free for the first, since the write that moved the cell
+        // marked the same nine cells, and it is the only thing that saves the
+        // second: the rect that woke the cell is spent by the time it is skipped
+        // here, so without this a grain dug out from under on that step hung in the
+        // air for good.
+        mark_dirty(x, y);
+        return;
+    }
 
     // Claim the cell for this step whether or not it ends up moving, so it is never
     // visited twice in one sweep.

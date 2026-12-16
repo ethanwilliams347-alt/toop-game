@@ -114,7 +114,10 @@ namespace input_log {
 //    which the fingerprints hash. Layout unchanged; a version-14 log replays
 //    into a different world from the first step anything floats or strikes the
 //    player, or liquid is painted on a map that has some.
-constexpr uint32_t FORMAT_VERSION = 15;
+// 16: a cell woken after sleeping a multiple of 256 steps runs on the next step
+//    instead of being skipped for good (Grid::step_cell). Layout unchanged; a
+//    version-15 log replays into a different world where that happened.
+constexpr uint32_t FORMAT_VERSION = 16;
 
 // The longest scene name a log stores. Scene names are short identifiers
 // (text_record::name_ok); the cap is what lets read() refuse a corrupt

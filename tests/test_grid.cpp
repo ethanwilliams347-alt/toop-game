@@ -1461,5 +1461,47 @@ int main() {
                   std::to_string(liquid::total(g, ElementType::Water)));
     }
 
+    // --- a cell wakes however long it has slept ---
+    //
+    // step_cell skips a cell whose updated_tag is the current frame_tag, and that
+    // tag is one byte: a cell last stepped a multiple of 256 steps ago carries
+    // the current tag without having been touched. Skipped, it used to say nothing
+    // to anyone, and the rect that woke it was already spent -- so a grain whose
+    // support was dug out on that one step in 256 hung in the air until something
+    // else happened beside it.
+    //
+    // A shaft one cell wide between walls that stand on the floor, so that nothing
+    // but the grain moves when its plug is taken out and nothing else can wake it.
+    // Every sleep length from one step to past two wraps of the tag.
+    {
+        for (const ElementType grain : {ElementType::Sand, ElementType::Water}) {
+            int hung = 0, tried = 0;
+            std::string lengths;
+            for (int slept = 1; slept <= 520; ++slept) {
+                Grid g(32, 48);
+                for (int y = 20; y < 48; ++y)
+                    for (int x = 6; x <= 26; ++x)
+                        if (x != 16) g.set_element(x, y, ElementType::Wall);
+                g.set_element(16, 21, ElementType::Wall);
+                g.set_element(16, 20, grain);
+                for (int i = 0; i < slept; ++i) g.update();
+                if (g.get_element(16, 20).type != grain) continue;
+                ++tried;
+                g.set_element(16, 21, ElementType::Empty);
+                for (int i = 0; i < 60; ++i) g.update();
+                if (g.get_element(16, 20).type == grain) {
+                    ++hung;
+                    lengths += " " + std::to_string(slept);
+                }
+            }
+            check(grain == ElementType::Sand
+                      ? "a sand grain falls when its support goes, however long it slept"
+                      : "water falls when its support goes, however long it slept",
+                  tried == 520 && hung == 0,
+                  std::to_string(hung) + " of " + std::to_string(tried) +
+                      " still hanging, after sleeping:" + lengths);
+        }
+    }
+
     return report();
 }
