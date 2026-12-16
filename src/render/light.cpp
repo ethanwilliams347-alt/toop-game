@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <thread>
 #include <vector>
+#include "render/material_look.h"
 #if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>
 #endif
@@ -593,9 +594,17 @@ lit::LightConstants LightField::gpu_constants() {
         // that sets how far a flame carries, and applied to a sunbeam it would
         // put open sky in shadow a few dozen cells from any overhang.
         c.sun_transmit[i] = type == ElementType::Empty ? 1.0f : std::exp(LOG_TRANSMIT[i]);
-        // A flame is the one cell whose own colour is light; everything else
-        // that glows does so through the propagated field.
-        c.emissive[i] = type == ElementType::Fire ? 1.0f : 0.0f;
+        const material_look::Row& look = material_look::row(type);
+        c.emissive[i] = look.emissive;
+        c.shade[i] = static_cast<float>(look.shade);
+        c.stops_rain[i] = material_look::stops_rain(type) ? 1.0f : 0.0f;
+        std::copy(std::begin(look.view), std::end(look.view), std::begin(c.view[i]));
+    }
+    // A number no material has should never reach a shader. If one does, it is
+    // opaque magenta in the material view rather than invisible.
+    for (size_t i = LOG_TRANSMIT.size(); i < static_cast<size_t>(lit::MAX_TYPES); ++i) {
+        c.shade[i] = static_cast<float>(material_look::Shade::Solid);
+        c.view[i][0] = c.view[i][2] = 1.0f;
     }
     c.log_solid = std::log(CELL_SOLID);
     c.transmit_clear = TRANSMIT_CLEAR;

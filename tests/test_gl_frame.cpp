@@ -59,6 +59,7 @@
 #include "render/frame.h"
 #include "render/light.h"
 #include "render/lit_frame.h"
+#include "render/material_look.h"
 #include "render/overlay.h"
 #include "render/sdl_canvas.h"
 #include "test_util.h"
@@ -461,6 +462,8 @@ int main() {
 
         // And the material view draws something the legacy one does not, so the
         // switch reaches the shader: at least the fire's 16 cells change colour.
+        // The constants first: they carry the view's colours and each type's class.
+        gl->set_light_constants(LightField::gpu_constants());
         std::vector<uint32_t> legacy_px;
         on_gl.draw(*gl, false);
         gl->read_pixels(legacy_px);
@@ -472,6 +475,40 @@ int main() {
         for (size_t i = 0; i < gl_px.size(); ++i) changed += gl_px[i] != legacy_px[i];
         const long fire_px = 16L * Camera::DEFAULT_SCALE * Camera::DEFAULT_SCALE;
         check("the material view repaints the cells", changed >= fire_px);
+
+        // And each type is its own row's colour, opaque, occluders 1.15 brighter
+        // (Empty is clear). One pixel per cell over magenta, as the raw view above.
+        {
+            constexpr int TYPES = static_cast<int>(ElementType::Count);
+            std::vector<uint32_t> row_of_types(static_cast<size_t>(TYPES));
+            for (int t = 0; t < TYPES; ++t) {
+                Element e;
+                e.type = static_cast<ElementType>(t);
+                row_of_types[static_cast<size_t>(t)] = cell_pack::texel_of(e);
+            }
+            gl->upload_cell_pack(row_of_types.data(), TYPES, 1);
+            gl->set_cell_view(gpu::GlCanvas::CellView::Material);
+            gl->set_draw_color(255, 0, 255, 255);
+            gl->clear();
+            gl->blit_cells(on_gl.p.cells, gfx::FRect{0.0f, 0.0f, static_cast<float>(PADDED_W),
+                                                     static_cast<float>(PADDED_H)});
+            gl->read_pixels(gl_px);
+            gl->set_cell_view(gpu::GlCanvas::CellView::Legacy);
+            std::string off;
+            for (int t = 0; t < TYPES; ++t) {
+                const ElementType type = static_cast<ElementType>(t);
+                const material_look::Row& look = material_look::row(type);
+                const uint32_t got = gl_px[static_cast<size_t>(t)];
+                for (int k = 0; k < 3; ++k) {
+                    float want = look.view[k] * (material_look::occludes(type) ? 1.15f : 1.0f);
+                    if (type == ElementType::Empty) want = k == 1 ? 0.0f : 1.0f;
+                    const int have = static_cast<int>((got >> (16 - 8 * k)) & 0xFFu);
+                    if (std::abs(static_cast<float>(have) - want * 255.0f) > 1.0f)
+                        off += std::string(material_of(type).name) + " ";
+                }
+            }
+            check("the material view draws each type in its row's colour", off.empty(), off);
+        }
 
         // --- the multiply light model ---
         //
@@ -779,11 +816,8 @@ int main() {
 
         // Weather stops at solids: every pixel rain changes is above the first
         // cell in its column that rain cannot fall through (a solid, a powder
-        // or a liquid's surface; weather_top.frag numbers the liquids by value).
+        // or a liquid's surface: material_look::stops_rain, written out below).
         {
-            static_assert(static_cast<int>(ElementType::Water) == 2 &&
-                              static_cast<int>(ElementType::Oil) == 5,
-                          "weather_top.frag stops rain at Water (2) and Oil (5) by value");
             lit::LitFrame rain = neutral_frame(camera);
             rain.weather = 1;
             rain.weather_density = 1.0f;

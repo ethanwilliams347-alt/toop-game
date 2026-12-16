@@ -8,8 +8,8 @@
 #   - warm sodium lamps along the shore, the practical light the eye walks
 #     between, and two saturated neon accents that the noir grade deliberately
 #     leaves saturated;
-#   - wet surfaces: rain, raised reflect/spec on rock and sand so lamp light
-#     sparkles on them, and the pond mirroring the lamps;
+#   - wet surfaces: rain, rock and sand darkened and cooled as if soaked, and
+#     the pond mirroring the lamps;
 #   - fog that eats the far shore and the mountains, so depth reads as layers
 #     of haze (Rain World's depth fog too).
 #
@@ -21,24 +21,13 @@
 #   bloom        threshold on linear luminance 0..16; strength 0..4
 #   weather      density 0..1, angle degrees from straight down (+ leans right),
 #                speed cells/s
-#   light x/y    whole world cells, y down; radius in cells; flicker 0..1
+#   light x/y    whole world cells, y down (this world's surface is row 264);
+#                radius in cells; flicker 0..1
 #   material     Name as physics/material.h spells it; tint multiplies the
 #                albedo; texture=<stem> is assets/materials/<stem>.bmp (omit for
-#                no tile); strength is s in albedo*(1+s*(tile-0.5)); rim,
-#                reflect, spec and depth 0..1 (assets/materials/README.md)
-# authority; tune the numbers in game with F3 (mood reload)):
-#   colours      linear r g b, 0..1; light = albedo x (ambient + sun + lights)
-#   sun dir=     x,y TOWARD the sun in world axes (x right, y DOWN), any length
-#   fog near/far parallax depth, 0 = the world plane, 1 = the sky (1 - factor)
-#   bloom        threshold on linear luminance; strength 0..1
-#   weather      density 0..1, angle degrees from vertical (+ leans right),
-#                speed cells/s
-#   light x/y    world cells, y down (this world's surface is row 264); radius
-#                in cells; flicker 0..1
-#   material     tint multiplies the albedo; texture=<name> is
-#                assets/materials/materials_<name>.bmp, `none` for no tile;
-#                strength is s in albedo*(1+s*(tile-0.5)); rim, reflect, spec
-#                and depth 0..1 (assets/materials/README.md has each one)
+#                no tile); strength is s in albedo*(1+s*(tile-mean)); rim,
+#                reflect, spec and depth 0..1. A key the material has no
+#                use for is refused (mood.h lists which each takes)
 
 light_model multiply
 
@@ -83,13 +72,14 @@ light x=628 y=252 color=0.30,1.60,2.00 radius=36 flicker=0.06
 
 # Materials: wet and cold. Tints pull every surface a little toward blue-grey
 # (Backbone's muted base), the light does the warming. Rock and sand are rain
-# soaked: darker, more reflect and spec, so the lamps sparkle on them. Water
-# goes deeper and more mirror-like; fire stays untinted, it must never be muted.
-material Sand tint=0.78,0.78,0.82 strength=0.00 rim=0.30 reflect=0.20 spec=0.45 depth=0.00
-material Water tint=0.80,0.92,1.00 texture=materials_caustics strength=0.30 rim=0.00 reflect=0.80 spec=0.85 depth=0.85
-material Wall tint=0.85,0.88,0.93 texture=materials_rock strength=0.50 rim=0.55 reflect=0.15 spec=0.35 depth=0.00
-material Wood tint=0.84,0.87,0.91 texture=materials_wood strength=0.45 rim=0.45 reflect=0.05 spec=0.20 depth=0.00
-material Oil tint=1.00,1.00,1.00 strength=0.00 rim=0.00 reflect=0.45 spec=1.00 depth=0.40
-material Steam tint=0.85,0.92,1.00 strength=0.00 rim=0.00 reflect=0.00 spec=0.00 depth=0.00
-material Fire tint=1.00,1.00,1.00 strength=0.00 rim=0.00 reflect=0.00 spec=0.00 depth=0.00
-material Charred tint=0.90,0.90,0.94 texture=materials_charred strength=0.75 rim=0.25 reflect=0.05 spec=0.20 depth=0.00
+# soaked, which is a darker tint and nothing more: only a liquid reflects or
+# glints. Water goes deeper and more mirror-like; fire stays untinted, it must
+# never be muted.
+material Sand tint=0.78,0.78,0.82 rim=0.30
+material Water tint=0.80,0.92,1.00 texture=materials_caustics strength=0.30 reflect=0.80 spec=0.85 depth=0.85
+material Wall tint=0.85,0.88,0.93 texture=materials_rock strength=0.50 rim=0.55
+material Wood tint=0.84,0.87,0.91 texture=materials_wood strength=0.45 rim=0.45
+material Oil tint=1.00,1.00,1.00 spec=1.00 depth=0.40
+material Steam tint=0.85,0.92,1.00
+material Fire tint=1.00,1.00,1.00
+material Charred tint=0.90,0.90,0.94 texture=materials_charred strength=0.75 rim=0.25

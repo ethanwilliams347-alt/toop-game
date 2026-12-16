@@ -65,7 +65,7 @@ first session; the plan below says what has been fixed:
 | The noir night scene still has the sunset's sun in the sky. | frame capture; it shares `bg_tarn`'s backdrop |
 | Four commits changed the simulation or scene loading without bumping `FORMAT_VERSION`, so older recordings would load and may diverge. Fixed in stage 0. | `src/game/input_log.h` |
 | Enemy placement is off, and its tests are written to pass while it is off, so placement is untested. | `src/game/level.h`, `tests/test_level.cpp` |
-| Mood settings that do nothing: `spec` on solids, `reflect` on oil. | `liquid()` in `assets/shaders/cells.frag` |
+| Mood settings that do nothing: `spec` on solids, `reflect` on oil. Fixed: the parser refuses them. | `takes()` in `src/render/material_look.h` |
 | `main()` is one 1,530-line function with 11 capturing lambdas. | `src/main.cpp` |
 
 Found by reading only, so confirm before fixing:
@@ -103,9 +103,10 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 ### Stage 2 -- One matter
 4. **Pieces stay themselves.** Done, PR #37. Loose bodies and spray use the same material shading as
    cells. Proof: a slab drawn as cells and as an unrotated body match.
-5. **One look table.** `src/render/material_look.h`, constexpr, one row per material
-   (shading class, emission, heat response). Shaders get flags as uniforms and stop
-   naming material numbers. Reject mood settings that can't have an effect.
+5. **One look table.** Done. `src/render/material_look.h`, constexpr, one row per
+   material (shading class, emission, debug colour; the heat response comes with 6).
+   Shaders get it as uniforms and no longer name material numbers. Mood settings that
+   can't have an effect are refused.
 6. **Visible heat.** Wood reddens before it catches; charcoal glows in its cracks.
    Temperature already reaches the shader and is unused.
 7. **Lifetimes as table columns,** so smoke or ash becomes a row, not a branch.

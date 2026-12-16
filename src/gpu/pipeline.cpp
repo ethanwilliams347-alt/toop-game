@@ -339,6 +339,8 @@ void Pipeline::run_weather(const Inputs& in, const lit::LitFrame& f) {
     bind_tex(0, in.pack_tex);
     gl::Uniform1i(loc(prog_.weather_top, "u_cells"), 0);
     gl::Uniform1f(loc(prog_.weather_top, "u_none"), 1.0e6f);
+    gl::Uniform1fv(loc(prog_.weather_top, "u_stops_rain"), lit::MAX_TYPES,
+                   in.constants->stops_rain);
     draw_fullscreen();
 
     bind_target(hdr_);

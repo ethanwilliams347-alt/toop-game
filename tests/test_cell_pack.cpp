@@ -13,12 +13,37 @@
 // Grid, to check that the Grid overload reads the same cells get_element does.
 
 #include "render/cell_pack.h"
+#include "render/material_look.h"
 
 #include <array>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "test_util.h"
+
+// The table's derived sets, by name: a row in the wrong place or with the wrong
+// class changes what casts a shadow, takes a rim or stops rain. A new material
+// needs no line here.
+static_assert(cell_pack::occludes(ElementType::Sand) && cell_pack::occludes(ElementType::Wall) &&
+              cell_pack::occludes(ElementType::Wood) && cell_pack::occludes(ElementType::Charred));
+static_assert(!cell_pack::occludes(ElementType::Empty) &&
+              !cell_pack::occludes(ElementType::Water) && !cell_pack::occludes(ElementType::Oil) &&
+              !cell_pack::occludes(ElementType::Steam) && !cell_pack::occludes(ElementType::Fire));
+static_assert(material_look::open_air(ElementType::Empty) &&
+              material_look::open_air(ElementType::Steam) &&
+              material_look::open_air(ElementType::Fire));
+static_assert(!material_look::open_air(ElementType::Sand) &&
+              !material_look::open_air(ElementType::Water) &&
+              !material_look::open_air(ElementType::Wall) &&
+              !material_look::open_air(ElementType::Wood) &&
+              !material_look::open_air(ElementType::Oil) &&
+              !material_look::open_air(ElementType::Charred));
+static_assert(material_look::stops_rain(ElementType::Water) &&
+              material_look::stops_rain(ElementType::Oil) &&
+              material_look::stops_rain(ElementType::Sand) &&
+              !material_look::stops_rain(ElementType::Empty) &&
+              !material_look::stops_rain(ElementType::Steam) &&
+              !material_look::stops_rain(ElementType::Fire));
 
 namespace {
 

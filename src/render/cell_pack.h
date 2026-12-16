@@ -7,6 +7,7 @@
 #include "physics/grid.h"
 #include "physics/material.h"
 #include "render/hidden_cell.h"
+#include "render/material_look.h"
 
 // The visible window of cells as per-cell material data, one 32-bit texel per
 // cell, for a cell shader that draws from what a cell *is* rather than from its
@@ -49,7 +50,7 @@
 //   A  Flags, bit 0 the lowest:
 //        bit 0     HIDDEN    a loose body's cell, drawn by its sprite; R/G are
 //                            the fill shown around the sprite, not the body
-//        bit 1     OCCLUDER  OCCLUDES[R]: the cell is a solid or a powder
+//        bit 1     OCCLUDER  occludes(R): the cell is a solid or a powder
 //        bit 2     FLOW_LEFT Element::flow < 0 (the liquid moves left)
 //        bits 3-7  FLOW_MAG  min(|Element::flow| >> 2, 31)
 //      The signed flow a shader recovers is (FLOW_LEFT ? -1 : 1) * FLOW_MAG, in
@@ -87,28 +88,8 @@ inline constexpr int FLOW_MAG_DROP = 2;   // |flow| >> 2
 inline constexpr uint32_t FLOW_MAG_MAX = 31;
 inline constexpr int MASS_DROP = 4;  // mass >> 4
 
-// Which materials stop light and take a rim: what holds its shape. Today this
-// is exactly is_solid (Static or Powder, not Empty), written out as a table
-// rather than derived because a shader mirrors it as one, and because the two
-// may part -- a translucent solid like ice would be solid and not an occluder.
-// Indexed by ElementType; the size assert makes a new material choose.
-// clang-format off
-inline constexpr bool OCCLUDES[] = {
-    false, // Empty
-    true,  // Sand
-    false, // Water
-    true,  // Wall
-    true,  // Wood
-    false, // Oil
-    false, // Steam
-    false, // Fire
-    true,  // Charred
-};
-// clang-format on
-static_assert(sizeof(OCCLUDES) / sizeof(OCCLUDES[0]) == static_cast<size_t>(ElementType::Count),
-              "OCCLUDES needs exactly one entry per ElementType");
-
-inline constexpr bool occludes(ElementType t) { return OCCLUDES[static_cast<size_t>(t)]; }
+// Which materials stop light and take a rim.
+inline constexpr bool occludes(ElementType t) { return material_look::occludes(t); }
 
 inline constexpr uint32_t texel(uint32_t r, uint32_t g, uint32_t b, uint32_t a) {
     return r | (g << 8) | (b << 16) | (a << 24);
@@ -136,6 +117,7 @@ inline constexpr uint32_t hidden_texel(ElementType fill, uint8_t temperature) {
 }
 
 inline constexpr uint32_t PAD_TEXEL = texel_of(Element{});
+static_assert(PAD_TEXEL == 20u << 16, "cells.frag and light_gather.frag write the pad texel out");
 
 // The buffer, kept between frames. One per renderer.
 //

@@ -49,6 +49,10 @@ sheet `art_src/previews/materials.png`. Edit the script, not the BMPs.
 
 ## Per material
 
+These are targets, and some are ahead of the shaders. The fields a mood may set
+today for each material are listed in `src/render/mood.h`; the parser refuses the
+rest, such as `spec` on a solid or `reflect` on oil.
+
 ### Sand (powder)
 - **Texture:** none from a tile. Powders keep their per-cell jitter, because a
   grain falling through a world-anchored pattern shimmers. Add sparse
@@ -57,7 +61,7 @@ sheet `art_src/previews/materials.png`. Edit the script, not the BMPs.
   sun-on-sand.
 - **Wet:** sand with water above or beside it darkens toward the wet hex
   (about x0.7, slightly more saturated) and gains reflect. The noir mood's tint
-  and spec stand in for "everything is rain-soaked".
+  stands in for "everything is rain-soaked".
 - **Translucency / emissive:** opaque, none.
 - **Rim:** 0.3-0.35, warm. A pile's top edge should catch the sun as a thin
   bright line; that line is most of what separates a dune from the backdrop.

@@ -37,13 +37,20 @@ struct LightConstants {
     float min_visible = 0.0f;
     float smooth_centre = 2.0f;
     // How much of its own colour a cell emits under the multiply model, by type
-    // (Fire 1, the rest 0): under a dark ambient a flame must still read as a
+    // (material_look::Row::emissive): under a dark ambient a flame must still read as a
     // flame and not as a dim orange shape.
     float emissive[MAX_TYPES] = {};
     // Per-cell transmission toward the sun, by type, for the sun's shadow
     // march: like log_transmit but with air passing everything, since the sky
     // a sunbeam crosses is not the air light is attenuated by at night.
     float sun_transmit[MAX_TYPES] = {};
+    // render/material_look.h by type, which is how a shader learns what kind of
+    // thing a cell is without naming a material: its Shade, as a number; 1 where
+    // weather stops; and its colour in the material view. Floats because
+    // Uniform1iv is not loaded, and these are small whole numbers.
+    float shade[MAX_TYPES] = {};
+    float stops_rain[MAX_TYPES] = {};
+    float view[MAX_TYPES][3] = {};
 };
 
 inline constexpr size_t MAX_POINT_LIGHTS = 64;  // mood::MAX_LIGHTS (mood.cpp asserts it)
