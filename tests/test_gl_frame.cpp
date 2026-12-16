@@ -31,6 +31,9 @@
 //     within a few levels after the same tone map;
 //   - light raises luminance (a fire, a point light), a dim ambient lowers it,
 //     and the sun's march puts what is under a slab in shadow;
+//   - a slab of wall drawn as cells and as a loose body (GlCanvas::blit_body) is
+//     the same picture, level and at rest; turned, its tile turns with it and its
+//     rim stays on the side of the sun; outside the look it is a plain blit;
 //   - a legacy frame drawn after a lit one still matches SDL, so resolve_lit
 //     leaves the canvas as it found it.
 //
@@ -967,6 +970,173 @@ int main() {
             check("a tile keeps the material's mean luminance",
                   std::abs(mean_tex - mean_off) < mean_off * 0.02);
             check("a tile changes single cells", worst > 3.0);
+
+            // --- a loose body is the cells it is made of (body.frag) ---
+            //
+            // A 20 x 10 slab in the open, three ways: as cells; as a body over its
+            // own slab_cells cells, as the game draws one; and that body turned.
+            {
+                constexpr int BW = 20, BH = 10, AT_X = 40, AT_Y = 30, ATLAS = 64;
+                constexpr int S = Camera::DEFAULT_SCALE;
+                const gfx::Rect src{3, 5, BW, BH};
+                Grid solid(WORLD_W, WORLD_H, 9u);
+                std::vector<frame::HiddenCell> slab_cells;
+                std::vector<uint32_t> art(static_cast<size_t>(ATLAS) * ATLAS, 0u);
+                std::vector<uint32_t> body_pack(art.size(), 0u);
+                std::vector<uint32_t> without(static_cast<size_t>(PADDED_W) * PADDED_H, 0u);
+                for (int y = 0; y < BH; ++y)
+                    for (int x = 0; x < BW; ++x) {
+                        const int gx = vx + AT_X + x, gy = vy + AT_Y + y;
+                        solid.set_element(gx, gy, ElementType::Wall);
+                        slab_cells.push_back({gy * WORLD_W + gx, 0u, ElementType::Empty});
+                        uint32_t open = 0, bit = 1;
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx) {
+                                if (dx == 0 && dy == 0) continue;
+                                if (x + dx < 0 || y + dy < 0 || x + dx >= BW || y + dy >= BH)
+                                    open |= bit;
+                                bit <<= 1;
+                            }
+                        const size_t at =
+                            static_cast<size_t>(src.y + y) * ATLAS + static_cast<size_t>(src.x + x);
+                        art[at] = solid.get_pixels()[static_cast<size_t>(gy) * WORLD_W + gx];
+                        body_pack[at] = cell_pack::texel(static_cast<uint32_t>(ElementType::Wall),
+                                                         open, open, 20u);
+                    }
+                gfx::Texture atlas =
+                    gl->create_texture(ATLAS, ATLAS, gfx::Access::Streaming, gfx::Blend::Alpha);
+                gl->update_texture(atlas, nullptr, art.data(), ATLAS * 4);
+
+                const gfx::FPoint centre{BW * S * 0.5f, BH * S * 0.5f};
+                const gfx::FRect where_at{AT_X * S, AT_Y * S, BW * S, BH * S};
+                cell_pack::CellPack slab_pack;
+                const auto draw_slab = [&](const lit::CellLook& look, bool as_body, double angle,
+                                           gfx::BodyBlit body, std::vector<uint32_t>& out) {
+                    slab_pack.pack(solid, vx, vy, PADDED_W, PADDED_H,
+                                   as_body ? slab_cells : std::vector<frame::HiddenCell>{});
+                    gl->upload_cell_pack(slab_pack.texels().data(), slab_pack.width(),
+                                         slab_pack.height());
+                    if (as_body)
+                        gl->update_texture(colour, nullptr, without.data(), PADDED_W * 4);
+                    else
+                        gl->update_texture(colour, &visible,
+                                           solid.get_pixels().data() + vy * WORLD_W + vx,
+                                           WORLD_W * 4);
+                    gl->set_cell_look(look);
+                    gl->begin_lit_frame();
+                    gl->set_blend(gfx::Blend::None);
+                    gl->set_draw_color(220, 40, 40, 255);
+                    gl->fill_rect(gfx::Rect{0, 0, W, H});
+                    gl->blit_cells(colour, gfx::FRect{0.0f, 0.0f, PADDED_W * S, PADDED_H * S});
+                    if (as_body) gl->blit_body(atlas, src, where_at, angle, centre, body);
+                    const bool ok = gl->resolve_lit(neutral_frame(camera));
+                    gl->read_pixels(out);
+                    return ok;
+                };
+                // The largest difference of any channel of any pixel.
+                const auto worst_of = [](const std::vector<uint32_t>& a,
+                                         const std::vector<uint32_t>& b) {
+                    int most = a.size() == b.size() ? 0 : 256;
+                    for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+                        for (int sh = 0; sh < 24; sh += 8)
+                            most = std::max(most, std::abs(static_cast<int>((a[i] >> sh) & 0xFFu) -
+                                                           static_cast<int>((b[i] >> sh) & 0xFFu)));
+                    return most;
+                };
+
+                lit::CellLook full = on;
+                full.tint[WALL][0] = 0.8f;
+                full.strength[WALL] = 0.6f;
+                full.texture[WALL] = "materials_rock";
+                full.sun_dir[0] = -1.0f;  // the sun off to the right
+                full.sun_dir[1] = 0.0f;
+                const gfx::BodyBlit home{vx + AT_X, vy + AT_Y, 0.0f};
+
+                std::vector<uint32_t> as_cells, as_body, plain;
+                check("a slab of cells resolves", draw_slab(full, false, 0.0, home, as_cells));
+                check("a slab as a body resolves", draw_slab(full, true, 0.0, home, as_body));
+                // Before it is a body of the pack's size it is the plain sprite.
+                check("without a body pack a body is the plain blit",
+                      worst_of(as_cells, as_body) > 8);
+                gl->upload_body_pack(ATLAS, ATLAS, gfx::Rect{0, 0, ATLAS, ATLAS}, body_pack.data(),
+                                     ATLAS * 4);
+                draw_slab(full, true, 0.0, home, as_body);
+                const int level = worst_of(as_cells, as_body);
+                // At rest the world's tile is what shows, wherever it came from.
+                draw_slab(full, true, 0.0, gfx::BodyBlit{vx + 7, vy + 11, 1.0f}, as_body);
+                const int rest = worst_of(as_cells, as_body);
+                draw_slab(full, true, 0.0, gfx::BodyBlit{vx + 7, vy + 11, 0.0f}, as_body);
+                const int moved = worst_of(as_cells, as_body);
+                std::printf("  body: off its cells by %d loose, %d at rest, %d from another home\n",
+                            level, rest, moved);
+                check("a body just broken off is the cells it was", level <= 1);
+                check("a body about to settle is the cells it will be", rest <= 1);
+                check("a body carries the tile from where it broke off", moved > 8);
+
+                // Turned a quarter clockwise, about its centre: 10 x 20 cells, and
+                // texel (x, y) at cell (BH - 1 - y, x) of it.
+                constexpr int TURNED_X = AT_X + (BW - BH) / 2, TURNED_Y = AT_Y - (BW - BH) / 2;
+                lit::CellLook no_rim = full;
+                no_rim.rim[WALL] = 0.0f;
+                std::vector<uint32_t> turned, turned_flat, level_flat;
+                draw_slab(full, true, 90.0, home, turned);
+                draw_slab(no_rim, true, 90.0, home, turned_flat);
+                draw_slab(no_rim, true, 0.0, home, level_flat);
+                double tile_off = 0.0;
+                for (int y = 0; y < BH; ++y)
+                    for (int x = 0; x < BW; ++x)
+                        tile_off = std::max(
+                            tile_off, std::abs(cell_luma(level_flat, AT_X + x, AT_Y + y, 1, 1) -
+                                               cell_luma(turned_flat, TURNED_X + BH - 1 - y,
+                                                         TURNED_Y + x, 1, 1)));
+                const auto gain = [&](int cx) {
+                    return cell_luma(turned, TURNED_X + cx, TURNED_Y + 2, 1, BW - 4) /
+                           cell_luma(turned_flat, TURNED_X + cx, TURNED_Y + 2, 1, BW - 4);
+                };
+                const double right = gain(BH - 1), left = gain(0), inside = gain(BH / 2);
+                std::printf("  turned: tile off by %.2f, rim x%.3f right, x%.3f left, x%.3f in\n",
+                            tile_off, right, left, inside);
+                check("the tile turns with the body", tile_off <= 1.0);
+                // The right side was the top, whose baked lip takes 0.4 of a rim, so
+                // the fair comparison is the same edge under the sun from the left.
+                full.sun_dir[0] = 1.0f;
+                draw_slab(full, true, 90.0, home, turned);
+                const double right_away = gain(BH - 1), left_lit = gain(0);
+                check("a turned body's rim is on the side of the sun",
+                      right > right_away + 0.04 && left_lit > left + 0.1 && left_lit > right_away,
+                      std::to_string(left_lit) + " left, " + std::to_string(right_away) +
+                          " right with the sun on the left");
+                check("a turned body's inside has no rim", std::abs(inside - 1.0) < 0.01);
+
+                // Outside the look -- a lit frame with it off, and a legacy frame
+                // with it on -- a body is the plain turned blit, to the bit.
+                const auto both_ways = [&](bool lit_frame, const lit::CellLook& look) {
+                    std::vector<uint32_t> ways[2];
+                    for (int k = 0; k < 2; ++k) {
+                        gl->set_cell_look(look);
+                        if (lit_frame) gl->begin_lit_frame();
+                        gl->set_blend(gfx::Blend::None);
+                        gl->set_draw_color(220, 40, 40, 255);
+                        gl->fill_rect(gfx::Rect{0, 0, W, H});
+                        if (k == 0)
+                            gl->blit_body(atlas, src, where_at, 27.0, centre, home);
+                        else
+                            gl->blit_ex(atlas, &src, where_at, 27.0, &centre, gfx::Flip::None);
+                        if (lit_frame) gl->resolve_lit(neutral_frame(camera));
+                        gl->read_pixels(ways[k]);
+                    }
+                    return worst_of(ways[0], ways[1]);
+                };
+                check("a legacy frame's body is the plain blit", both_ways(false, full) == 0);
+                check("a body with the look off is the plain blit", both_ways(true, off) == 0);
+
+                // And F5 leaves the new program fit to draw with.
+                check("the shaders reload after a body", gl->reload_shaders(), gl->error());
+                full.sun_dir[0] = -1.0f;
+                draw_slab(full, true, 0.0, home, as_body);
+                check("a body is still its cells after a reload", worst_of(as_cells, as_body) <= 1);
+                gl->destroy_texture(atlas);
+            }
 
             // Left on: the legacy frame below must not see it (the look applies
             // only inside a lit frame), and that check proves it.

@@ -217,8 +217,8 @@ void draw_bodies(gfx::Canvas& canvas, const Params& p) {
             camera.world_to_screen_x(b.x - b.pivot_x), camera.world_to_screen_y(b.y - b.pivot_y),
             static_cast<float>(b.src.w) * scale, static_cast<float>(b.src.h) * scale};
         const gfx::FPoint centre{b.pivot_x * scale, b.pivot_y * scale};
-        canvas.blit_ex(p.body_atlas, &b.src, dst, static_cast<double>(b.angle_deg), &centre,
-                       gfx::Flip::None);
+        canvas.blit_body(p.body_atlas, b.src, dst, static_cast<double>(b.angle_deg), centre,
+                         b.body);
     }
 }
 

@@ -492,6 +492,9 @@ int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
     const int ox = static_cast<int>(floor_div(sx2 + m, 2 * m));
     const int oy = static_cast<int>(floor_div(sy2 + m, 2 * m));
 
+    b.home_x = ox;
+    b.home_y = oy;
+
     for (const int idx : cells_of) {
         const int cy = idx / width;
         const int cx = idx - cy * width;
@@ -2040,6 +2043,8 @@ Grid::BodyState Grid::body_state(int i) const {
     out.prev_theta = b.prev_theta;
     out.shape_cx = static_cast<fx::v>(b.lcx);
     out.shape_cy = static_cast<fx::v>(b.lcy);
+    out.home_x = b.home_x;
+    out.home_y = b.home_y;
     out.steps_to_sleep = std::max(BODY_SLEEP_STEPS - b.still, 1);
     int64_t rest_x = 0, rest_y = 0;
     out.squares = square_pose(b, rest_x, rest_y, out.rest_theta);

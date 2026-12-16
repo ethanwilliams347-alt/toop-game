@@ -1,6 +1,7 @@
 #include "gpu/program.h"
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include "gpu/gl.h"
 
 namespace gpu {
@@ -12,6 +13,40 @@ bool read_file(const std::string& path, std::string& out) {
     std::ostringstream s;
     s << f.rdbuf();
     out = s.str();
+    return true;
+}
+
+// Replaces each line `#include "name"` with that file from `dir`, for GLSL two
+// shaders share (material.glsl). GLSL 3.30 has no include of its own. One level:
+// an included file that includes is left for the compiler to refuse. The #line
+// directives keep the driver's log pointing at the right line: source string 1 is
+// the included file, 0 the including one.
+bool expand_includes(const std::string& dir, const std::string& path, std::string& source,
+                     std::string& log) {
+    static constexpr char KEY[] = "#include \"";
+    std::istringstream in(source);
+    std::string out, line;
+    int number = 0;
+    while (std::getline(in, line)) {
+        ++number;
+        if (line.rfind(KEY, 0) != 0) {
+            out.append(line).append("\n");
+            continue;
+        }
+        const size_t from = sizeof(KEY) - 1;
+        const std::string name = line.substr(from, line.find('"', from) - from);
+        std::string file = dir;
+        file.append("/").append(name);
+        std::string body;
+        if (!read_file(file, body)) {
+            log = path;
+            log.append(": cannot read ").append(file);
+            return false;
+        }
+        out.append("#line 1 1\n").append(body);
+        out.append("\n#line ").append(std::to_string(number + 1)).append(" 0\n");
+    }
+    source = std::move(out);
     return true;
 }
 
@@ -48,6 +83,8 @@ bool build_program(const std::string& dir, const char* vert, const char* frag, u
         log = "cannot read " + fpath;
         return false;
     }
+    if (!expand_includes(dir, vpath, vsrc, log) || !expand_includes(dir, fpath, fsrc, log))
+        return false;
     const GLuint vs = compile(GL_VERTEX_SHADER, vsrc, vpath, log);
     if (!vs) return false;
     const GLuint fs = compile(GL_FRAGMENT_SHADER, fsrc, fpath, log);

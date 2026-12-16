@@ -65,6 +65,15 @@ struct Texture {
     explicit operator bool() const { return handle != nullptr; }
 };
 
+// What a loose piece of the world needs beyond a turned blit to keep the look it
+// had as cells (Canvas::blit_body). `home` is the world cell its source
+// rectangle's first texel was on when it broke off; `settle` runs 0 to 1 as it is
+// eased onto the cells it is about to become.
+struct BodyBlit {
+    int home_x = 0, home_y = 0;
+    float settle = 0.0f;
+};
+
 class Canvas {
 public:
     Canvas() = default;
@@ -101,6 +110,13 @@ public:
     // rather than a flag on blit because the cells are the one draw a shader looks
     // through to what is there, and every later material pass hangs off it.
     virtual void blit_cells(const Texture& colour, const FRect& dst) { blit(colour, nullptr, dst); }
+    // One loose body, as blit_ex with no flip -- which is all it is by default, so
+    // the SDL path is unchanged. gpu::GlCanvas draws it with the cells' material
+    // look in a lit frame (assets/shaders/body.frag).
+    virtual void blit_body(const Texture& tex, const Rect& src, const FRect& dst, double angle_deg,
+                           const FPoint& pivot, const BodyBlit& /*body*/) {
+        blit_ex(tex, &src, dst, angle_deg, &pivot, Flip::None);
+    }
     // How far behind the world plane what is drawn next stands: 0 the world, 1
     // the sky (1 - a parallax layer's factor; frame.cpp's draw_layer sets it per
     // layer and puts it back to 0 after the backdrop). It is what aerial fog

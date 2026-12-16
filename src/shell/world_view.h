@@ -201,6 +201,7 @@ private:
     std::vector<lit::PointLight> lure_lights_;
     gfx::Texture body_atlas_;
     std::vector<uint32_t> body_atlas_pixels_;
+    std::vector<uint32_t> body_pack_;  // GL only: the same atlas as material data
     std::vector<frame::BodySprite> body_sprites_;
     std::vector<frame::HiddenCell> body_hidden_;
     std::vector<frame::SprayDrop> spray_drops_;

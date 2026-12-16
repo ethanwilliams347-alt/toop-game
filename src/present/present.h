@@ -83,14 +83,33 @@ inline constexpr int BODY_ATLAS_H = 1024;
 // staircase of shears at an angle -- and the sprite is the continuous pose, so
 // without the ease the last frame of one and the first of the other differ by
 // that much, all at once.
+//
+// `pack`, if given, gets the body pack: the same rectangles of the same size of
+// atlas, one texel (cell_pack::texel, r first) per cell, for the GL canvas to
+// shade a body as the cells it is made of (assets/shaders/body.frag):
+//   R  ElementType, 0 outside the body.
+//   G  which of its eight neighbours are open to the air, in the body's own
+//      frame -- row by row from the top left, the middle skipped. Open is
+//      cells.frag's open_air: nothing, steam or flame. What the body lies on
+//      closes the edge it covers, as it does between cells; a cell of the body's
+//      own the pose rounded into that place does not.
+//   B  the same, but in the world's frame at the pose it will be set down in:
+//      what cells.frag will find once it is cells. 0 until it starts settling.
+//   A  Element::temperature.
 inline constexpr int SETTLE_STEPS = 10;
 void paint_bodies(const Run& run, float alpha, std::vector<uint32_t>& atlas,
-                  std::vector<frame::BodySprite>& out, std::vector<frame::HiddenCell>& hidden);
+                  std::vector<frame::BodySprite>& out, std::vector<frame::HiddenCell>& hidden,
+                  std::vector<uint32_t>* pack = nullptr);
 
 // One drop per drop of spray in the air, `alpha` of the way from where it was at
 // the start of the last step to where it is, drawn as translucent as a cell
 // holding that much liquid would be (Grid::pixel_of's rule).
 void paint_spray(const Run& run, float alpha, std::vector<frame::SprayDrop>& out);
+
+// The mood's tint for what each drop is made of, multiplied into its colour, so a
+// splash is the colour of the water it left. Call it in a lit frame only, with
+// the look the cells are given; a look that is off changes nothing.
+void tint_spray(const lit::CellLook& look, std::vector<frame::SprayDrop>& drops);
 
 // One sprite per arrow in flight or at rest, interpolated like the enemies but
 // never snapped: an arrow is never relocated, only moved.

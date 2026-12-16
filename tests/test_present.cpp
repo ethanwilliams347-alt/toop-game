@@ -170,7 +170,86 @@ void test_lure_lights() {
     }
 }
 
+// The body pack: a slab cut loose in the air, followed until it is cells again.
+void test_body_pack() {
+    const auto run_owner = std::make_unique<Run>(160, 120, 3);
+    Run& run = *run_owner;
+    Grid& g = run.grid;
+    build_floor(g, 100);
+    run.player = Player(10, 100 - Player::HEIGHT);
+    constexpr int X = 80, Y = 85, W = 24, H = 6;
+    for (int y = Y; y < Y + H; ++y)
+        for (int x = X; x < X + W; ++x) g.set_element(x, y, ElementType::Wood);
+    g.set_element(X + 5, Y - 1, ElementType::Wood);
+    g.set_element(X + 5, Y - 1, ElementType::Empty);
+
+    std::vector<uint32_t> atlas, pack, plain;
+    std::vector<frame::BodySprite> sprites, plain_sprites;
+    std::vector<frame::HiddenCell> hidden;
+    const auto texel = [&](const frame::BodySprite& b, int x, int y) {
+        return pack[static_cast<size_t>(b.src.y + y) * present::BODY_ATLAS_W +
+                    static_cast<size_t>(b.src.x + x)];
+    };
+    bool seen = false, types = true, monotone = true;
+    float settle = 0.0f;
+    uint32_t last_rest = 0;
+    for (int s = 0; s < 300; ++s) {
+        run.step(Input{});
+        present::paint_bodies(run, 0.5f, atlas, sprites, hidden, &pack);
+        if (sprites.empty()) {
+            if (seen) break;
+            continue;
+        }
+        const frame::BodySprite& b = sprites[0];
+        if (!seen) {
+            seen = true;
+            check("body: one sprite the slab's size",
+                  sprites.size() == 1 && b.src.w == W && b.src.h == H);
+            check("body: its home is where it broke off", b.body.home_x == X && b.body.home_y == Y);
+            check("body: not settling yet", b.body.settle == 0.0f);
+            // Bits row by row from the top left: the row above, left, below left.
+            check("body: a corner is open on its two sides",
+                  ((texel(b, 0, 0) >> 8) & 0xFFu) == 0x2Fu,
+                  std::to_string((texel(b, 0, 0) >> 8) & 0xFFu));
+            check("body: the middle is closed", ((texel(b, 9, 3) >> 8) & 0xFFu) == 0u);
+            present::paint_bodies(run, 0.5f, plain, plain_sprites, hidden);
+            check("body: the pack changes nothing else", plain == atlas);
+        }
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x)
+                types &= (texel(b, x, y) & 0xFFu) == static_cast<uint32_t>(ElementType::Wood) &&
+                         (texel(b, x, y) >> 24) == AMBIENT_TEMPERATURE;
+        monotone &= b.body.settle >= settle;
+        settle = b.body.settle;
+        last_rest = texel(b, 9, H - 1);
+    }
+    check("body: the slab came loose", seen);
+    check("body: every texel has its type and temperature", types);
+    check("body: it settles once, all the way", monotone && settle == 1.0f, std::to_string(settle));
+    check("body: lying on the floor closes its underside", ((last_rest >> 16) & 0xFFu) == 0u);
+    check("body: and then it is cells", g.tipping_count() == 0);
+}
+
+void test_spray_tint() {
+    std::vector<frame::SprayDrop> drops{{1.0f, 2.0f, 0x80C86432u, ElementType::Water},
+                                        {1.0f, 2.0f, 0x80C86432u, ElementType::Oil}};
+    lit::CellLook look;
+    const size_t water = static_cast<size_t>(ElementType::Water);
+    const size_t oil = static_cast<size_t>(ElementType::Oil);
+    look.tint[water][0] = 0.5f;
+    look.tint[water][1] = look.tint[water][2] = 1.0f;
+    look.tint[oil][0] = look.tint[oil][1] = look.tint[oil][2] = 1.0f;
+    present::tint_spray(look, drops);
+    check("spray: a look that is off changes nothing", drops[0].color == 0x80C86432u);
+    look.on = true;
+    present::tint_spray(look, drops);
+    check("spray: water takes water's tint", drops[0].color == 0x80646432u);
+    check("spray: oil takes oil's", drops[1].color == 0x80C86432u);
+}
+
 int main() {
+    test_body_pack();
+    test_spray_tint();
     test_lure_lights();
     test_drawn_is_hit();
     test_arrows_and_words();

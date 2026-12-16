@@ -9,9 +9,11 @@ uniform vec2 u_scale;  // 2 / target size
 
 out vec2 v_uv;
 out vec4 v_color;
+out vec2 v_pos;  // screen pixels, for body.frag; the others leave it
 
 void main() {
     v_uv = a_uv;
     v_color = a_color;
+    v_pos = a_pos;
     gl_Position = vec4(a_pos.x * u_scale.x - 1.0, 1.0 - a_pos.y * u_scale.y, 0.0, 1.0);
 }

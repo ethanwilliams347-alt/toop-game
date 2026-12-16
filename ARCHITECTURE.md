@@ -271,7 +271,8 @@ Arrows point from includer to included.
 - `canvas.h` -- `gfx::Canvas`, the drawing seam (draw colour/blend, clear,
   fill_rect, blit, blit_ex, textures as `gfx::Texture` handles). No SDL.
   `blit_cells` is the cell layer's one draw: a plain blit by default (all
-  `SdlCanvas` does), overridden by `GlCanvas` to draw through `cells.frag`.
+  `SdlCanvas` does), overridden by `GlCanvas` to draw through `cells.frag`;
+  `blit_body` is the same for one loose body (a turned blit, or `body.frag`).
   `sdl_canvas.*` -- `gfx::SdlCanvas`, the SDL_Renderer backend, and the only render
   file that calls SDL's renderer; golden_frame_test checksums it over a software
   renderer. The other backend is `gpu::GlCanvas` (below).
@@ -306,6 +307,14 @@ Arrows point from includer to included.
   draws the material look: world-anchored tiles from `assets/materials/`, a
   sun-facing rim, water that shows and reflects the "behind" copy of the
   albedo (with caustics stepped by simulation step), oil and steam.
+- Loose bodies: in such a frame `blit_body` draws a body with `body.frag`, one
+  draw each, so it keeps the look it had as cells. The tint, tile and rim
+  arithmetic is `material.glsl`, included by both shaders (`build_program`
+  expands `#include "file"`, one level). Its data is the body pack, an RGBA8UI
+  atlas over the bodies' colour atlas (`upload_body_pack`; layout at
+  `present::paint_bodies`). The tile is anchored to where the piece broke off
+  (`Grid::BodyState::home_x/y`) and fades to the world's as it settles. In a
+  legacy frame a body is the plain blit.
 - The multiply light model (R3): `pass_graph.h` is the lit frame as a
   constexpr table (`PASSES`) -- backdrop -> behind -> world (albedo +
   emissive MRT) -> light -> resolve -> weather -> bloom -> post -> UI -- with static_asserts that nothing is read
@@ -377,8 +386,9 @@ Arrows point from includer to included.
    sprites; their cells go out as `frame::HiddenCell`s, each carrying the
    colour of the nearest liquid or powder within 2 cells so the space a turned
    sprite doesn't cover reads as the water around it instead of a gap; over its
-   last `SETTLE_STEPS` a body eases onto the pose its cells will take),
-   `present::paint_spray`, `present::paint_enemies`, `present::arrows`,
+   last `SETTLE_STEPS` a body eases onto the pose its cells will take; on GL it
+   also fills the body pack, each cell's type and open neighbours),
+   `present::paint_spray` (and, in a lit frame, `present::tint_spray`), `present::paint_enemies`, `present::arrows`,
    `present::run_readout` read the `Run` const.
 6. **Draw** -- `shell::upload_cells` (and, on GL, the cell pack);
    `frame::compose` walks `frame::LAYERS` (backdrop, props, cells, bodies, spray,
@@ -481,7 +491,8 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   `GlCanvas` vs `SdlCanvas`, cells via `cells.frag`, plus a byte-exact
   readback of the uploaded cell pack, and the lit passes: a neutral lit frame
   equals the unlit SDL frame, the GPU light field equals `LightField`'s, light
-  raises luminance, the sun's march shades under a slab; post with an identity
+  raises luminance, the sun's march shades under a slab; a slab drawn as cells
+  and as a loose body is the same picture; post with an identity
   LUT is identity, fog grows with depth and leaves the world plane as painted,
   bloom only adds light, weather stops at solids, the cell look's water lets
   the backdrop through; needs a GL 3.3

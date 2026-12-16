@@ -39,6 +39,7 @@
 //     The normal is faked from which of the eight neighbours are open (Rain
 //     World's trick), so it needs nothing but the pack;
 //   - water: see liquid() below; oil a dark sheen; steam soft, thin puffs.
+// The solids' half of that is material.glsl, shared with a loose piece (body.frag).
 // Every one is a function of the cell's own texel and its neighbours', so a
 // cell is still one flat colour on screen -- the pixel art stays crisp -- except
 // where water shows the backdrop through it, which is the backdrop's own pixels.
@@ -52,16 +53,11 @@ uniform float u_emissive[16];  // by ElementType
 
 // The look (u_look = 1); all by ElementType. See lit::CellLook.
 uniform int u_look;
-uniform vec3 u_tint[16];
-uniform float u_strength[16];
-uniform float u_rim[16];
+#include "material.glsl"
 uniform float u_reflect[16];
 uniform float u_spec[16];
 uniform float u_depth[16];
-uniform float u_tile_mean[16];  // < 0: no tile for this type
-uniform sampler2D u_tiles;      // 64x64 per type, side by side, grey
 uniform sampler2D u_behind;     // the albedo before the world (pass_graph "behind")
-uniform vec2 u_sun_dir;         // the way the sun's light travels, +y down
 uniform ivec2 u_origin;         // world cell of texel (0, 0)
 uniform int u_step;             // simulation steps: time, never the wall clock
 
@@ -99,13 +95,6 @@ vec3 type_colour(uint t) {
 }
 
 const uint T_EMPTY = 0u, T_WATER = 2u, T_OIL = 5u, T_STEAM = 6u, T_FIRE = 7u;
-const int TILE = 64;
-
-// The type's tile at a world cell; wraps every 64 cells.
-float tile(uint t, ivec2 w) {
-    ivec2 q = ivec2(w.x & (TILE - 1), w.y & (TILE - 1));
-    return texelFetch(u_tiles, ivec2(int(t) * TILE + q.x, q.y), 0).r;
-}
 
 // Open to the air for a rim: nothing there, or only gas or flame. Water is not
 // open -- an edge under a pond does not catch the sky -- and neither is a loose
@@ -115,9 +104,7 @@ bool open_air(uvec4 q) {
     return q.r == T_EMPTY || q.r == T_STEAM || q.r == T_FIRE;
 }
 
-// The exposed-edge factor of a solid cell: 0 inside, up to 1 on an edge facing
-// the sun. Open neighbours sum to a fake outward normal; an edge facing away
-// from the sun keeps a flat third so a silhouette still reads.
+// material.glsl's rim for a cell of the grid: its neighbours are in the pack.
 float rim_of(ivec2 p) {
     vec2 n = vec2(0.0);
     int open = 0;
@@ -130,17 +117,7 @@ float rim_of(ivec2 p) {
             }
         }
     if (open == 0) return 0.0;
-    float facing = length(n) > 0.0 ? dot(normalize(n), -u_sun_dir) : 0.0;
-    float r = 0.3 + 0.7 * max(facing, 0.0);
-    // The terrain albedos still bake a rim into every cell open straight above
-    // (tools/pixel_art.py apply_rim_light), so a full rim there draws it twice:
-    // a hot doubled line along every lip. Until those albedos are regenerated
-    // without it (the plan's follow-up commit), such a cell takes 0.4 of the
-    // rim; side and underside edges, which nothing bakes, take all of it. A
-    // player-built wall has no baked rim and is a little under-lit on top as a
-    // result -- the smaller wrong.
-    if (open_air(cell_at(p - ivec2(0, 1)))) r *= 0.4;
-    return r;
+    return rim_factor(n, open, open_air(cell_at(p - ivec2(0, 1))) ? BAKED_RIM : 1.0);
 }
 
 // Water and oil: the colour this fragment shows. Water is composited over the
@@ -218,10 +195,6 @@ vec3 liquid(vec3 albedo, ivec2 p, uvec4 c, vec2 f, vec2 px_per_cell) {
     return col;
 }
 
-vec3 to_linear(vec3 c) {
-    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
-}
-
 void main() {
     vec4 colour = texture(u_tex, v_uv) * v_color;
     ivec2 p = ivec2(floor(v_uv * vec2(textureSize(u_tex, 0))));
@@ -261,9 +234,9 @@ void main() {
                 // mood today, and keeps its per-cell jitter if one is named).
                 bool powder = c.r == 1u;
                 if (!powder && u_tile_mean[ti] >= 0.0)
-                    rgb *= 1.0 + u_strength[ti] * (tile(c.r, u_origin + p) - u_tile_mean[ti]);
+                    rgb *= tile_gain(ti, tile(c.r, u_origin + p));
                 if ((c.a & FLAG_OCCLUDER) != 0u && u_rim[ti] > 0.0)
-                    rgb *= 1.0 + u_rim[ti] * 0.5 * rim_of(p);
+                    rgb *= rim_gain(ti, rim_of(p));
             }
             o_color.rgb = clamp(rgb, 0.0, 1.0);
         }

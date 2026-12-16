@@ -58,6 +58,8 @@ struct BodySprite {
     float x, y;
     float pivot_x, pivot_y;
     float angle_deg;
+    // What keeps its material look through the fall (gfx::BodyBlit).
+    gfx::BodyBlit body{};
 };
 
 // HiddenCell (a loose body's cell and what shows there instead) is in
@@ -68,6 +70,7 @@ struct BodySprite {
 struct SprayDrop {
     float x, y;
     uint32_t color;
+    ElementType type = ElementType::Empty;  // what it is a drop of, for its tint
 };
 
 // One arrow: where its tip is, in world cells, and which way it points as a
