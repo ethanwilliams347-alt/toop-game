@@ -108,6 +108,7 @@ set(ENGINE_SOURCES
     src/game/run.cpp
     src/game/level.cpp
     src/game/input_log.cpp
+    src/game/session.cpp
     src/scene/scene.cpp
 )
 add_library(slop_engine OBJECT ${ENGINE_SOURCES})

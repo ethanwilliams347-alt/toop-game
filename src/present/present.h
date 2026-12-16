@@ -108,10 +108,17 @@ struct Point {
     float y = 0.0f;
 };
 
+// A position held as a cell and a sub-cell remainder, in cells. The player's now,
+// and the one the session remembers from a step ago, have to go through the same
+// conversion, or a body standing still is drawn easing between two roundings.
+inline Point visual_at(int cell_x, int cell_y, fx::v rem_x, fx::v rem_y) {
+    return Point{static_cast<float>(cell_x) + fx::to_float(rem_x),
+                 static_cast<float>(cell_y) + fx::to_float(rem_y)};
+}
+
 // The player's position including its sub-cell remainder, in cells.
 inline Point player_visual(const Player& p) {
-    return Point{static_cast<float>(p.cell_x()) + fx::to_float(p.remainder_x()),
-                 static_cast<float>(p.cell_y()) + fx::to_float(p.remainder_y())};
+    return visual_at(p.cell_x(), p.cell_y(), p.remainder_x(), p.remainder_y());
 }
 
 // How far through its swing the dig tool is, 0 up to but not reaching 1, or -1
