@@ -5,7 +5,7 @@
 //
 //     build/Release/replay_shot bg_tarn tarn.bmp
 //     build/Release/replay_shot tests/fixtures/replay_tarn.rec fight.bmp step=240
-//     build/Release/replay_shot bg_tarn noir.bmp mood=bg_tarn/bg_tarn_noir_mood.txt
+//     build/Release/replay_shot bg_tarn night.bmp mood=bg_tarn/bg_tarn_noir_mood.txt
 //     build/Release/replay_shot bg_tarn tarn.bmp 3440x1440 view=120,140 step=60 hud=off
 //
 // The first argument is a scene from assets/scenes.txt, stepped with nothing
@@ -15,7 +15,9 @@
 //   step=N       steps before the shot; steps=N is the same (default: none for a
 //                scene, all of them for a log)
 //   mood=<path>  a *_mood.txt under assets/ instead of the scene's own, or
-//                `legacy` for the CPU light and no mood
+//                `legacy` for the CPU light and no mood. The look only: rain and
+//                wind are the scene's, so the night mood on bg_tarn is a dry night,
+//                and the rain is in bg_tarn_noir
 //   view=X,Y     the camera's top-left world cell, clamped to the world
 //   view=stand   the middle of the world, at the height the player starts at
 //                (default: following the player, as the game does)
@@ -238,7 +240,8 @@ int main(int argc, char** argv) {
         std::fprintf(
             stderr,
             "usage: replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off] [shake=off]\n"
-            "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n");
+            "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n"
+            "mood= changes the look only; rain and wind come from the scene's row\n");
         return 2;
     }
 

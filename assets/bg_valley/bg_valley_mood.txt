@@ -10,8 +10,9 @@
 #   sun dir=     x,y the way the light TRAVELS (x right, y DOWN), each -1..1
 #   fog near/far parallax depth, 0 = the world plane, 1 = the sky (1 - factor)
 #   bloom        threshold on linear luminance 0..16; strength 0..4
-#   weather      density 0..1, angle degrees from straight down (+ leans right),
-#                speed cells/s
+#   weather      fog or dust while it is not raining: density 0..1, speed cells/s
+#   rain         speed cells/s; whether it rains, how hard and at what lean is
+#                rain= and wind= on the scene's row in assets/scenes.txt
 #   light x/y    whole world cells, y down; radius in cells; flicker 0..1
 #   material     Name as physics/material.h spells it; tint multiplies the
 #                albedo; texture=<stem> is assets/materials/<stem>.bmp (omit for

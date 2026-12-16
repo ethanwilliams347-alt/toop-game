@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "physics/environment.h"
 
 // Which scenes exist, and what each one is made of.
 //
@@ -44,6 +45,12 @@
 //                      mood under assets/ can be found by name (mood_test parses
 //                      them all). Without one, the built-in legacy mood: the look
 //                      the game had before moods existed.
+//     rain=<percent>   how hard it rains, 0 to 100, a whole number. Default 0, dry.
+//     wind=<degrees>   how far falling rain leans from straight down, -90 to 90,
+//                      positive toward the right. Default 0, still air. These two
+//                      are facts about the world, which the simulation holds
+//                      (physics/environment.h); the mood only says how weather
+//                      looks, and the legacy mood does not draw any.
 //
 // Mode, size and scale were positional until they were named, and a row still
 // written that way (`... floor unclamped 1920 1080`) is refused with the named
@@ -110,6 +117,8 @@ struct SceneDef {
     // legacy mood. A path rather than a loaded mood because src/scene/ does not
     // include src/render/; the render side loads it (mood::load_for_scene).
     std::string mood;
+    // `rain=` and `wind=`. level::start hands it to the Grid.
+    env::Def environment;
     Spawn spawn = Spawn::Terrain;
     SceneMode mode = SceneMode::Fixed;
     // 0 means "not stated" and not "zero cells", which is why these are not

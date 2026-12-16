@@ -206,6 +206,7 @@ void Grid::reset(uint64_t seed) {
 
     frame_tag = 0;
     step_count = 0;
+    environment_ = env::Def{};
 
     // width, height, chunks_x and chunks_y are not here on purpose: the vectors
     // above are cleared in place rather than resized, which is only correct as long

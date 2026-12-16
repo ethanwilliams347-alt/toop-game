@@ -152,6 +152,7 @@ bool load(const std::string& path, Mood& out, std::string* error) {
     // The line each once-only record was first seen on; 0 is not yet.
     int model_line = 0, ambient_line = 0, sun_line = 0, fog_line = 0, bloom_line = 0;
     int grade_line = 0, vignette_line = 0, grain_line = 0, weather_line = 0, lamp_line = 0;
+    int rain_line = 0;
 
     std::string line;
     while (std::getline(in, line)) {
@@ -312,20 +313,23 @@ bool load(const std::string& path, Mood& out, std::string* error) {
             if (k == "none")
                 m.weather.kind = WeatherKind::None;
             else if (k == "rain")
-                m.weather.kind = WeatherKind::Rain;
+                return fail(
+                    "`weather rain` is not the mood's to say: whether it rains is a fact about "
+                    "the world, so put rain=<percent> wind=<degrees> on the scene's row in "
+                    "assets/scenes.txt (`rain speed=` here sets how fast it is drawn falling)");
             else if (k == "fog")
                 m.weather.kind = WeatherKind::Fog;
             else if (k == "dust")
                 m.weather.kind = WeatherKind::Dust;
             else
-                return fail("`weather` is none, rain, fog or dust, not '" + k + "'");
+                return fail("`weather` is none, fog or dust, not '" + k + "'");
             std::vector<KeyValue> kvs;
             std::string bad;
             if (!read_keys(fields, kvs, bad)) return fail("weather: " + bad);
             if (m.weather.kind == WeatherKind::None) {
                 if (!kvs.empty()) return fail("`weather none` takes no fields");
             } else {
-                bool has_density = false, has_angle = false, has_speed = false;
+                bool has_density = false, has_speed = false;
                 for (const KeyValue& kv : kvs) {
                     if (kv.key == "density") {
                         if (!text_record::decimal(kv.value, m.weather.density) ||
@@ -333,11 +337,9 @@ bool load(const std::string& path, Mood& out, std::string* error) {
                             return fail("density='" + kv.value + "' is not a number from 0 to 1");
                         has_density = true;
                     } else if (kv.key == "angle") {
-                        if (!text_record::decimal(kv.value, m.weather.angle) ||
-                            !in_range(m.weather.angle, -90.0f, 90.0f))
-                            return fail("angle='" + kv.value +
-                                        "' is not a number of degrees from -90 to 90");
-                        has_angle = true;
+                        return fail(
+                            "`weather` has no angle=: the lean is the wind, wind=<degrees> on "
+                            "the scene's row in assets/scenes.txt");
                     } else if (kv.key == "speed") {
                         if (!text_record::decimal(kv.value, m.weather.speed) ||
                             !in_range(m.weather.speed, 0.0f, 2000.0f))
@@ -345,13 +347,26 @@ bool load(const std::string& path, Mood& out, std::string* error) {
                                         "' is not a number of cells per second from 0 to 2000");
                         has_speed = true;
                     } else {
-                        return fail("'" + kv.key +
-                                    "=' is not a weather field (density=, angle=, speed=)");
+                        return fail("'" + kv.key + "=' is not a weather field (density=, speed=)");
                     }
                 }
-                if (!has_density || !has_angle || !has_speed)
-                    return fail("`weather " + k + "` needs density=, angle= and speed=");
+                if (!has_density || !has_speed)
+                    return fail("`weather " + k + "` needs density= and speed=");
             }
+        } else if (kind == "rain") {
+            if (rain_line) return twice(rain_line);
+            rain_line = line_no;
+            std::vector<KeyValue> kvs;
+            std::string bad;
+            if (!read_keys(fields, kvs, bad)) return fail("rain: " + bad);
+            if (kvs.size() != 1 || kvs[0].key != "speed")
+                return fail(
+                    "`rain` needs speed= and nothing else; how hard it rains and which way it "
+                    "leans are rain= and wind= on the scene's row in assets/scenes.txt");
+            if (!text_record::decimal(kvs[0].value, m.rain_speed) ||
+                !in_range(m.rain_speed, 0.0f, 2000.0f))
+                return fail("speed='" + kvs[0].value +
+                            "' is not a number of cells per second from 0 to 2000");
         } else if (kind == "light") {
             if (m.lights.size() >= MAX_LIGHTS)
                 return fail("more than " + std::to_string(MAX_LIGHTS) + " `light` lines");
@@ -445,7 +460,7 @@ bool load(const std::string& path, Mood& out, std::string* error) {
         } else {
             return fail("'" + kind +
                         "' is not a mood record (light_model, ambient, sun, fog, bloom, grade, "
-                        "vignette, grain, lamp_backdrop, weather, light, material)");
+                        "vignette, grain, lamp_backdrop, weather, rain, light, material)");
         }
     }
 
@@ -479,7 +494,7 @@ Mood load_for_scene(const std::string& field, const std::string& assets_dir, std
 static_assert(MAX_LIGHTS <= lit::MAX_POINT_LIGHTS,
               "the GL light pass holds fewer point lights than a mood may name");
 
-void fill_lit(const Mood& m, lit::LitFrame& out) {
+void fill_lit(const Mood& m, const env::Now& now, lit::LitFrame& out) {
     out.ambient[0] = m.ambient.r;
     out.ambient[1] = m.ambient.g;
     out.ambient[2] = m.ambient.b;
@@ -518,12 +533,19 @@ void fill_lit(const Mood& m, lit::LitFrame& out) {
     out.vignette = m.vignette;
     out.grain = m.grain;
     out.lamp_backdrop = m.lamp_backdrop;
-    out.weather = static_cast<int>(m.weather.kind);
-    out.weather_density = m.weather.density;
-    out.weather_angle_deg = m.weather.angle;
-    out.weather_speed = m.weather.speed;
-    static_assert(static_cast<int>(WeatherKind::Rain) == 1 &&
-                      static_cast<int>(WeatherKind::Fog) == 2 &&
+    // Rain comes from the world and takes the place of the mood's own wisps or
+    // dust: the weather pass draws one kind at a time.
+    if (now.rain_percent > 0) {
+        out.weather = lit::WEATHER_RAIN;
+        out.weather_density = static_cast<float>(now.rain_percent) / 100.0f;
+        out.weather_speed = m.rain_speed;
+    } else {
+        out.weather = static_cast<int>(m.weather.kind);
+        out.weather_density = m.weather.density;
+        out.weather_speed = m.weather.speed;
+    }
+    out.weather_angle_deg = static_cast<float>(now.wind_degrees);
+    static_assert(lit::WEATHER_RAIN == 1 && static_cast<int>(WeatherKind::Fog) == 2 &&
                       static_cast<int>(WeatherKind::Dust) == 3,
                   "lit::LitFrame::weather numbers the kinds as WeatherKind does");
 }

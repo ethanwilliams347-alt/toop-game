@@ -57,8 +57,8 @@ constexpr const char* FULL = "# a night mood\n"
                              "vignette 0.35\n"
                              "grain 0.04\n"
                              "lamp_backdrop 0.1\n"
-                             "weather rain density=0.7 angle=12 speed=60\n"
-                             "\n"
+                             "weather dust density=0.7 speed=60\n"
+                             "rain speed=300\n"
                              "light x=210 y=150 color=1,0.62,0.25 radius=48 flicker=0.1\n"
                              "light x=420 y=140 color=0.2,0.9,1.4 radius=30\n"
                              "material Water tint=0.7,0.85,0.9 reflect=0.6 spec=0.4 depth=0.5\n"
@@ -114,9 +114,9 @@ int main() {
               m.grade == "night_grade.bmp", m.grade);
         check("full: vignette and grain", approx(m.vignette, 0.35f) && approx(m.grain, 0.04f));
         check("full: lamp_backdrop", approx(m.lamp_backdrop, 0.1f));
-        check("full: weather",
-              m.weather.kind == mood::WeatherKind::Rain && approx(m.weather.density, 0.7f) &&
-                  approx(m.weather.angle, 12.0f) && approx(m.weather.speed, 60.0f));
+        check("full: weather", m.weather.kind == mood::WeatherKind::Dust &&
+                                   approx(m.weather.density, 0.7f) &&
+                                   approx(m.weather.speed, 60.0f) && approx(m.rain_speed, 300.0f));
         check("full: two lights, in file order, with their lines",
               m.lights.size() == 2 && m.lights[0].x == 210 && m.lights[0].y == 150 &&
                   m.lights[0].line == 13 && m.lights[1].x == 420 && m.lights[1].line == 14);
@@ -239,14 +239,32 @@ int main() {
     rejects("reject: lamp_backdrop junk", M + "lamp_backdrop dim\n", 2);
     rejects("reject: grain negative", M + "grain -0.1\n", 2);
     rejects("reject: grain two numbers", M + "grain 0.1 0.2\n", 2);
-    rejects("reject: weather unknown kind", M + "weather snow density=1 angle=0 speed=1\n", 2);
+    rejects("reject: weather unknown kind", M + "weather snow density=1 speed=1\n", 2);
     rejects("reject: weather none with fields", M + "weather none density=1\n", 2);
-    rejects("reject: weather rain without speed", M + "weather rain density=1 angle=0\n", 2);
-    rejects("reject: weather angle out of range", M + "weather rain density=1 angle=91 speed=1\n",
-            2);
-    rejects("reject: weather density above 1", M + "weather dust density=2 angle=0 speed=1\n", 2);
-    rejects("reject: weather twice", M + "weather none\nweather fog density=1 angle=0 speed=1\n",
-            3);
+    rejects("reject: weather fog without speed", M + "weather fog density=1\n", 2);
+    rejects("reject: weather density above 1", M + "weather dust density=2 speed=1\n", 2);
+    rejects("reject: weather twice", M + "weather none\nweather fog density=1 speed=1\n", 3);
+    rejects("reject: rain without speed", M + "rain\n", 2);
+    rejects("reject: rain speed above 2000", M + "rain speed=2001\n", 2);
+    rejects("reject: rain twice", M + "rain speed=1\nrain speed=2\n", 3);
+    // What a mood used to say and the scene's row says now: each is refused with the
+    // field that replaced it, or the author of an old mood is left guessing.
+    {
+        const std::pair<const char*, const char*> moved[] = {
+            {"weather rain density=0.6 angle=12 speed=240", "rain="},
+            {"weather rain", "rain="},
+            {"weather fog density=1 angle=0 speed=1", "wind="},
+            {"rain speed=240 density=0.6", "rain="},
+        };
+        for (const auto& [line, field] : moved) {
+            const Result r = parse(M + line + "\n");
+            check((std::string("moved: `") + line + "` points at the scene's row").c_str(),
+                  !r.ok && r.error.find(":2:") != std::string::npos &&
+                      r.error.find(field) != std::string::npos &&
+                      r.error.find("assets/scenes.txt") != std::string::npos,
+                  r.error);
+        }
+    }
     rejects("reject: light without radius", M + "light x=1 y=1 color=1,1,1\n", 2);
     rejects("reject: light negative x", M + "light x=-1 y=1 color=1,1,1 radius=1\n", 2);
     rejects("reject: light fractional y", M + "light x=1 y=1.5 color=1,1,1 radius=1\n", 2);
@@ -346,6 +364,11 @@ int main() {
         if (!m.grade.empty())
             check(("shipped: " + path + "'s grade exists").c_str(), fs::is_regular_file(m.grade),
                   m.grade);
+        // No mood can draw rain over a dry world, whatever it was written for.
+        lit::LitFrame dry;
+        mood::fill_lit(m, env::Now{}, dry);
+        check(("shipped: " + path + " draws no rain in a dry world").c_str(),
+              dry.weather != lit::WEATHER_RAIN && dry.weather_angle_deg == 0.0f);
         for (const mood::MaterialLook& look : m.materials)
             if (!look.texture.empty()) {
                 const std::string tex = "assets/materials/" + look.texture + ".bmp";
@@ -387,6 +410,22 @@ int main() {
         // test leaves it in the working directory -- the repo root under ctest.
         std::remove(TMP);
     }
+    // fill_lit: rain is the world's and everything else in the air is the mood's.
+    {
+        const Result r = parse("light_model multiply\nweather fog density=0.5 speed=20\n"
+                               "rain speed=300\n");
+        check("weather: the mood parses", r.ok, r.error);
+        lit::LitFrame f;
+        mood::fill_lit(r.m, env::Now{0, -7}, f);
+        check("weather: a dry world draws the mood's fog, at the wind's angle",
+              f.weather == 2 && f.weather_density == 0.5f && f.weather_speed == 20.0f &&
+                  f.weather_angle_deg == -7.0f);
+        mood::fill_lit(r.m, env::Now{25, -7}, f);
+        check("weather: rain takes its place, at the mood's rain speed",
+              f.weather == lit::WEATHER_RAIN && f.weather_density == 0.25f &&
+                  f.weather_speed == 300.0f && f.weather_angle_deg == -7.0f);
+        std::remove(TMP);
+    }
     std::printf("       (%d mood file%s under assets/)\n", found, found == 1 ? "" : "s");
 
     // And every scene that names a mood names one that is there and loads.
@@ -398,8 +437,16 @@ int main() {
         for (const scene_list::SceneDef& def : scenes) {
             if (def.mood.empty()) continue;
             err.clear();
-            mood::load_for_scene(def.mood, "assets/", &err);
+            const mood::Mood m = mood::load_for_scene(def.mood, "assets/", &err);
             check(("shipped: scene '" + def.name + "''s mood loads").c_str(), err.empty(), err);
+            if (def.name != "bg_tarn_noir") continue;
+            // Exact, not approximate: these reach the shader as they are, and the
+            // smallest difference moves every drop on the screen.
+            lit::LitFrame f;
+            mood::fill_lit(m, env::at(def.environment, 0), f);
+            check("shipped: bg_tarn_noir's rain is the rain it was tuned as",
+                  f.weather == lit::WEATHER_RAIN && f.weather_density == 0.60f &&
+                      f.weather_angle_deg == 12.0f && f.weather_speed == 240.0f);
         }
     }
 

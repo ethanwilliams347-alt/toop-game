@@ -386,6 +386,29 @@ int main() {
               r.rejected() && r.error.find(":2:") != std::string::npos, r.error);
     }
 
+    // --- rain= and wind= -------------------------------------------------------
+    {
+        const Result r = parse("dry - - - floor\nwet - - - floor wind=-90 rain=100\n"
+                               "zero - - - floor rain=0 wind=0\n");
+        check("weather: a row that says nothing is dry and still",
+              r.scenes.size() == 3 && r.scenes[0].environment == env::Def{}, r.error);
+        check("weather: rain= and wind= are read, in any order, to the ends of their ranges",
+              r.scenes.size() == 3 && r.scenes[1].environment == env::Def{100, -90}, r.error);
+        check("weather: stating 0 is the same as saying nothing",
+              r.scenes.size() == 3 && r.scenes[2].environment == env::Def{}, r.error);
+    }
+    {
+        const char* bad[] = {"rain=101",   "rain=-1",        "rain=0.6",     "rain=60%",  "rain=",
+                             "rain=heavy", "wind=91",        "wind=-91",     "wind=12.5", "wind=",
+                             "wind=east",  "rain=0 rain=60", "wind=0 wind=1"};
+        for (const char* field : bad) {
+            const Result r =
+                parse(std::string("good - - - floor\nbad - - - floor ") + field + "\n");
+            check((std::string("weather: '") + field + "' is refused").c_str(),
+                  r.rejected() && r.error.find(":2:") != std::string::npos, r.error);
+        }
+    }
+
     {
         const Result r = parse("bad noextension noextension - floor\n");
         check("a filename with no extension is refused", r.rejected(), r.error);
@@ -427,6 +450,13 @@ int main() {
         bool has_empty = false;
         for (const SceneDef& d : s) if (d.declared_empty()) has_empty = true;
         check("and it ships the empty scene", has_empty);
+        // The one wet scene. Its numbers are what the night was tuned with, when the
+        // mood still held them.
+        for (const SceneDef& d : s)
+            check(("shipped: '" + d.name + "' has the weather it should").c_str(),
+                  d.environment == (d.name == "bg_tarn_noir" ? env::Def{60, 12} : env::Def{}),
+                  "rain=" + std::to_string(d.environment.rain_percent) +
+                      " wind=" + std::to_string(d.environment.wind_degrees));
     }
 
     std::remove(TMP);

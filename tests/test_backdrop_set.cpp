@@ -162,8 +162,9 @@ std::vector<Shipped> shipped_sets() {
         //
         // One exception, a mood variant: <set>_<mood> is <set>'s scene under
         // another light (bg_tarn_noir), so it is <set> in every field but its name
-        // and its mood=, which must be <set>/<set>_<mood>_mood.txt -- the name says
-        // which mood file it is, and nothing else may differ.
+        // its weather (rain=, wind=) and its mood=, which must be
+        // <set>/<set>_<mood>_mood.txt -- the name says which mood file it is, and
+        // nothing else may differ.
         {
             const std::string& set = def.backdrop;
             std::string own = set;

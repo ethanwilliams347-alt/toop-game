@@ -20,6 +20,9 @@ namespace lit {
 
 inline constexpr int MAX_TYPES = 16;
 
+// LitFrame::weather when it rains.
+inline constexpr int WEATHER_RAIN = 1;
+
 // The LightField propagation, as numbers. See render/light.cpp for every one.
 struct LightConstants {
     int block = 4;          // LightField::BLOCK
@@ -107,7 +110,8 @@ struct LitFrame {
     // The share of a point light a backdrop layer just behind the world takes
     // (mood `lamp_backdrop`); GlCanvas::set_depth falls it off with depth.
     float lamp_backdrop = 0.25f;
-    // 0 none, 1 rain, 2 fog wisps, 3 dust (mood::WeatherKind's order).
+    // 0 none, WEATHER_RAIN, 2 fog wisps, 3 dust (mood::WeatherKind's numbers). Rain
+    // and the angle are the world's (Grid::environment); the rest is the mood's.
     int weather = 0;
     float weather_density = 0.0f, weather_angle_deg = 0.0f, weather_speed = 0.0f;
 

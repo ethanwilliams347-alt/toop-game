@@ -424,7 +424,7 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     // Weather and grain run on the simulation's step count, never the clock.
     lit::LitFrame lf;
     if (lit_) {
-        mood::fill_lit(mood_, lf);
+        mood::fill_lit(mood_, run.grid.environment(), lf);
         lf.origin_x = eye.view_x();
         lf.origin_y = eye.view_y();
         lf.screen_x = -eye.frac_x() * static_cast<float>(eye.scale());

@@ -601,7 +601,8 @@ int main(int argc, char* argv[]) {
                 // GL only. F3 reloads the scene's mood file, so a mood is tuned
                 // with the game running: edit assets/<set>/<set>_mood.txt (in
                 // the source tree under `just run`, else beside the exe) and press it. One that does not parse keeps the mood
-                // already on screen and prints why.
+                // already on screen and prints why. The look only: rain= and wind= are the
+                // world's, on its scenes.txt row, which is read once at launch.
                 if (e.key.keysym.sym == SDLK_F3 && !repeat && display.gl) {
                     const scene_list::SceneDef& def = scenes[static_cast<size_t>(active_scene)];
                     std::string why;
