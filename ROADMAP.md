@@ -104,11 +104,12 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 4. **Pieces stay themselves.** Done, PR #37. Loose bodies and spray use the same material shading as
    cells. Proof: a slab drawn as cells and as an unrotated body match.
 5. **One look table.** Done. `src/render/material_look.h`, constexpr, one row per
-   material (shading class, emission, debug colour; the heat response comes with 6).
+   material (shading class, emission, debug colour, glow when hot).
    Shaders get it as uniforms and no longer name material numbers. Mood settings that
    can't have an effect are refused.
-6. **Visible heat.** Wood reddens before it catches; charcoal glows in its cracks.
-   Temperature already reaches the shader and is unused.
+6. **Visible heat.** Done. Wood reddens before it catches; charcoal glows in its cracks,
+   standing or loose. GL with a multiply mood only. The warning lasts 5 to 10 steps; a
+   longer one is a simulation change.
 7. **Lifetimes as table columns,** so smoke or ash becomes a row, not a branch.
 
 ### Stage 3 -- One set of consequences

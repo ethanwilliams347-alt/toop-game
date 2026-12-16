@@ -244,6 +244,17 @@ rows above tune both. Its own knob:
 | `SUN_MARCH_CELLS` | [pipeline.h](src/gpu/pipeline.h) | 96 | How far the sun's shadow march looks toward the sun, in cells. A cell with no occluder within this many is in full sun; longer finds taller overhangs and costs that many texel reads per visible cell. |
 | `lamp_backdrop` (mood default) | [mood.h](src/render/mood.h) | 0.25 | The share of a point light a backdrop layer just behind the world takes; it falls with the square of (1 - depth), so far layers and the sky take almost none. A mood file can set its own (`lamp_backdrop <k>`). |
 
+How hot wood and charcoal glow, in the same light model. These are the `heat` of a
+row in the look table, drawing only: what catches and when is the simulation's.
+
+| Knob | File | Now | What it does |
+|---|---|---|---|
+| wood glow from / full | [material_look.h](src/render/material_look.h) | 60 / 130 degrees | Where wood starts to redden and where it is as red as it gets. It catches at 110 to 150. Lower `from` is a longer warning and a deeper band; under 60, wood a flame only brushed shows it. |
+| wood glow colour | [material_look.h](src/render/material_look.h) | 0.24, 0.014, 0.002 | Linear, added to the lit wood. About twice this reads as salmon by day and competes with the flame. |
+| charcoal glow from / full | [material_look.h](src/render/material_look.h) | 150 / 245 degrees | Charcoal holds itself at 200 and sits near 240 in a fire, so its edges are duller than its heart. |
+| charcoal glow colour | [material_look.h](src/render/material_look.h) | 0.60, 0.075, 0.007 | Linear, in the cracks of its tile. Much more and bloom closes the gaps between them. |
+| charcoal glow skin | [material_look.h](src/render/material_look.h) | 0.02 | The share of that on the scales between the cracks. At 0.06 the whole piece went pink. |
+
 ---
 
 ## Perspective rig (bg_tarn)
@@ -712,3 +723,9 @@ Record adjustments to tuning parameters and their rationale here.
   through while it fell went on turning as one rigid body across the gap. Each part
   is now a body of its own, with the speed and spin it had. No constant moved, but
   anything that burns while it falls now breaks up as it goes.
+- **2026-12-16 -- heat shows** (wood and charcoal glow, new). Wood reddens before it
+  catches and charcoal glows in its cracks, standing or loose. Measured on planks and
+  a block, a cell is above 60 degrees for 7 to 10 steps (median) before it catches and
+  above 75, where the red is plain, for 5 to 7: a tenth of a second, seen as a band
+  running ahead of the flame. Longer would need wood to conduct or catch differently.
+  Steam brought wood to 35 degrees and a puff of flame that lit nothing to under 70.

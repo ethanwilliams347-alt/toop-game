@@ -271,7 +271,8 @@ Arrows point from includer to included.
   (`lit::CellLook`). F3 (GL) reloads the active scene's mood file in place. Format: `src/render/mood.h`, summary in `assets/README.md`.
 - `material_look.h` -- how each material is drawn: a constexpr row per
   `ElementType` with its class (`Shade`: air, powder, solid, clear, film, vapour,
-  flame), emission and material-view colour. The only place a class is stated;
+  flame), emission, material-view colour and glow when hot (`Heat`: colour, the
+  degrees it runs between, how much shows off the tile's cracks). The only place a class is stated;
   `occludes`, `open_air`, `stops_rain` and `takes` (which `material` fields a mood
   may set) derive from it. The shaders get it as uniforms by type and name classes,
   never materials.
@@ -340,7 +341,9 @@ Arrows point from includer to included.
   before it is written, there is exactly one Resolve, and UI comes after Post.
   `WorldView::draw_world` calls `GlCanvas::begin_lit_frame()` before `frame::compose` (every
   draw then also writes attachment 1, a linear emissive buffer: `cells.frag`
-  emits a flame's own colour, `sprite.frag` covers it with zero) and
+  emits a flame's own colour and, under a mood's look, the glow of hot wood and
+  charcoal (`heat_glow` in `material.glsl`, so `body.frag` gives a loose piece the
+  same from the temperature in the body pack); `sprite.frag` covers it with zero) and
   `resolve_lit(lit::LitFrame)` after it, which runs `gpu::Pipeline`
   (`pipeline.*`): the GPU port of `LightField` (gather, propagate, smooth, at
   block resolution, from the cell pack), a sun-visibility march per cell, then
