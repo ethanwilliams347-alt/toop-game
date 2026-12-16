@@ -281,9 +281,8 @@ target_include_directories(SlopPhysics PRIVATE src)
 target_link_libraries(SlopPhysics PRIVATE slop_engine slop_render slop_backdrop slop_scene_props
                       slop_frame slop_present slop_gpu slop_shell SDL2main SDL2-static)
 
-# main.cpp loads assets by a path relative to the working directory, not
-# relative to the source tree, so they have to sit next to the built executable
-# or a run from build/Debug/ cannot find them. Copied post-build rather than
+# The game loads assets/ from beside its own executable unless --root= names
+# another folder (shell::enter_game_folder), so they have to sit there. Copied post-build rather than
 # referenced in place so the exe stays runnable from a copied build directory.
 #
 # copy_directory is recursive, so assets/wip/ -- drafts, candidates and

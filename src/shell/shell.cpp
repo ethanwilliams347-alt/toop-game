@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include "gpu/gl_canvas.h"
 #include "render/sdl_canvas.h"
 
@@ -140,6 +142,37 @@ ScreenOptions screen_options(SDL_Window* window) {
     }
     o.fullscreen = fullscreen_sizes(reported);
     return o;
+}
+
+std::string enter_game_folder(const char* root) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    char* base = SDL_GetBasePath();  // UTF-8, ending in a separator
+    if (!base) {
+        std::fprintf(stderr, "WARNING: cannot tell where the game is (%s); using this folder.\n",
+                     SDL_GetError());
+        return {};
+    }
+    const std::string home = base;
+    SDL_free(base);
+
+    if (root) {
+        const fs::path from(root);
+        if (fs::exists(from / "assets" / "scenes.txt", ec)) {
+            fs::current_path(from, ec);
+            if (!ec) return home;
+        }
+        std::fprintf(stderr, "WARNING: --root=%s has no assets/scenes.txt; using the game's own.\n",
+                     root);
+    }
+
+    const std::u8string home8(home.begin(), home.end());
+    fs::current_path(fs::path(home8), ec);
+    if (ec)
+        std::fprintf(stderr, "WARNING: cannot enter %s (%s); using this folder.\n", home.c_str(),
+                     ec.message().c_str());
+    return {};
 }
 
 bool open_display(RendererChoice want, bool vsync, Display& out) {

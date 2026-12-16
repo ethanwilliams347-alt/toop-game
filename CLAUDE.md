@@ -17,7 +17,9 @@ cmake --build build --config Release --target grid_bench
 ctest --test-dir build -C Release --output-on-failure
 ctest --test-dir build -C Release -R grid_test --output-on-failure
 
-.\build\Release\SlopPhysics.exe                       # F9 writes session.rec
+just run                                              # build the game only and start it on the source assets/ (--root=.)
+just test                                             # build all + ctest; args go to ctest
+.\build\Release\SlopPhysics.exe                       # on the staged assets/; F9 writes session.rec beside the exe
 .\build\Release\grid_bench.exe                        # timings, not a test
 .\build\Release\grid_bench.exe --focus                # the four A/B rows, 5 reps, ~4 min
 .\build\Release\preview_light.exe out.raw 90          # headless frame dump (default file: preview.raw, 90 steps)

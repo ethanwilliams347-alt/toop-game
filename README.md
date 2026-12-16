@@ -5,23 +5,40 @@ in C++20 and SDL2.
 
 ## Build and run
 
-Needs [CMake](https://cmake.org/download/) 3.14+ and MSVC. SDL2 is fetched
-automatically.
+Needs [CMake](https://cmake.org/download/) 3.14+, MSVC and
+[just](https://github.com/casey/just) (`winget install Casey.Just`). SDL2 is
+fetched automatically.
+
+```bash
+just run      # build the game and start it
+just test     # build everything and run the tests
+just          # list the other commands
+```
+
+`just run` passes on any options, such as `just run --renderer=sdl`. It uses the
+`assets/` in this repo, so an edited mood or shader can be reloaded while the
+game runs (`F3`, `F5`).
+
+Without `just`:
 
 ```bash
 cmake -B build -S .
-cmake --build build --config Release     # also copies assets/ next to the exe
+cmake --build build --config Release --target SlopPhysics
 .\build\Release\SlopPhysics.exe
 ```
+
+Started this way, or by double-clicking, the game uses the copy of `assets/` the
+build put next to the exe; add `--root=<folder>` to use the `assets/` in another
+folder. Either way, settings, recordings and captures are saved next to the exe.
 
 ## Tests and benchmark
 
 ```bash
-ctest --test-dir build -C Release --output-on-failure
+just test
 .\build\Release\grid_bench.exe
 ```
 
-- There are 29 test suites, one per concern: one per `tests/test_*.cpp`, plus
+- There are 31 test suites, one per concern: one per `tests/test_*.cpp`, plus
   `sdl_boundary_test`, which checks that the simulation never sees SDL
   (`ctest -N` lists them). All are headless except `gl_frame_test`, which needs
   an OpenGL 3.3 context and reports itself skipped without one.
@@ -31,7 +48,7 @@ ctest --test-dir build -C Release --output-on-failure
   `grid_bench --focus`, compare timings taken back to back in one sitting, and
   trust them only when the `placement:` line says `on`: without pinning to the
   fast cores, runs can differ by nearly 2x. Its replayed row needs a
-  `session.rec`; without one it prints "not run". See below for how
+  `session.rec` (`grid_bench.exe build\Release\session.rec` from the repo root); without one it prints "not run". See below for how
   far an old one can be trusted.
 
 ## Recordings
@@ -115,8 +132,8 @@ together.
 **Dev tools: OpenGL renderer only** (`renderer=gl`; with the SDL renderer these keys do nothing)
 | Key | Action |
 |---|---|
-| `F3` | Reload the scene's mood file (`assets/<set>/<set>_mood.txt` next to the exe). One that doesn't parse keeps the current mood and prints why. With `F8`'s inspector on, a `GPU MS` line shows what each lit-frame pass costs. |
-| `F5` | Recompile the shaders from the `assets/shaders/` copy next to the exe. A shader that doesn't compile keeps the old one running and prints why. |
+| `F3` | Reload the scene's mood file (`assets/<set>/<set>_mood.txt`, in the repo under `just run`, otherwise next to the exe). One that doesn't parse keeps the current mood and prints why. With `F8`'s inspector on, a `GPU MS` line shows what each lit-frame pass costs. |
+| `F5` | Recompile the shaders from `assets/shaders/`, in the repo under `just run`, otherwise next to the exe. A shader that doesn't compile keeps the old one running and prints why. |
 | `F10` | Switch the cells between the normal look and the material view, where each cell is flat-coloured by what it is. |
 | `F11` | Turn the scene's mood lighting off and on, to compare with the plain look. |
 | `F12` | Save the current frame next to the exe as `frame_NNN.bmp`. |
@@ -216,8 +233,9 @@ Spawn them at the cursor with `T`, `Y`, `U` and `I`.
 
 ## Assets
 
-`assets/` is copied next to the exe at build time, so a hand edit doesn't show
-up until you rebuild or run `python tools/load_sprite.py --stage`. How files
+`just run` uses `assets/` as it is in the repo. The build also copies it next to
+the exe, for running the exe on its own; there a hand edit doesn't show up until
+you rebuild or run `python tools/load_sprite.py --stage`. How files
 under `assets/` are named and laid out is in [assets/README.md](assets/README.md).
 
 - **Sprites:** run `python tools/load_sprite.py <key> <file>.bmp` to bind a BMP
