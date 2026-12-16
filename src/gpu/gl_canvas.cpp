@@ -206,6 +206,10 @@ void GlCanvas::bind_cell_uniforms() {
     cu_mode_ = gl::GetUniformLocation(cells_program_, "u_mode");
     cu_emissive_ = gl::GetUniformLocation(cells_program_, "u_emissive");
     gl::Uniform1fv(cu_emissive_, lit::MAX_TYPES, constants_.emissive);
+    gl::Uniform1fv(gl::GetUniformLocation(cells_program_, "u_shade"), lit::MAX_TYPES,
+                   constants_.shade);
+    gl::Uniform3fv(gl::GetUniformLocation(cells_program_, "u_view_colour"), lit::MAX_TYPES,
+                   &constants_.view[0][0]);
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_tiles"), 2);
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_behind"), 3);
     cu_look_ = gl::GetUniformLocation(cells_program_, "u_look");

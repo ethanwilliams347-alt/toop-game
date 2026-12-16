@@ -269,9 +269,16 @@ Arrows point from includer to included.
   SDL renderer, draws today's look. `mood::fill_lit` turns one into the
   pipeline's numbers (`lit::LitFrame`) and the cell look
   (`lit::CellLook`). F3 (GL) reloads the active scene's mood file in place. Format: `src/render/mood.h`, summary in `assets/README.md`.
+- `material_look.h` -- how each material is drawn: a constexpr row per
+  `ElementType` with its class (`Shade`: air, powder, solid, clear, film, vapour,
+  flame), emission and material-view colour. The only place a class is stated;
+  `occludes`, `open_air`, `stops_rain` and `takes` (which `material` fields a mood
+  may set) derive from it. The shaders get it as uniforms by type and name classes,
+  never materials.
 - `lit_frame.h` -- std-only records the GL light pipeline is told:
   `lit::LightConstants` (filled by `LightField::gpu_constants()` from the CPU
-  field's own tables, so the GPU port propagates with the same numbers) and
+  field's own tables, so the GPU port propagates with the same numbers, and from
+  `material_look.h`) and
   `lit::LitFrame` (the mood's ambient/sun/point lights plus where the cell
   pack sits this frame, plus the fog, bloom, post and weather numbers),
   `lit::CellLook` (the mood's `material` lines -- tint, tile texture, rim,

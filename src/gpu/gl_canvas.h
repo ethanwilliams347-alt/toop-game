@@ -118,7 +118,9 @@ public:
     // is never written.
     //
     // The light constants are LightField::gpu_constants(), handed in because
-    // slop_gpu does not link the render layer that owns them. Set once.
+    // slop_gpu does not link the render layer that owns them. Set once, before
+    // the first lit frame or material view: they also say what class each material
+    // is drawn as, and until then every cell is air to the shaders.
     void set_light_constants(const lit::LightConstants& c);
     void begin_lit_frame();
     // False (with error() set) if a pass could not get its target; the frame then

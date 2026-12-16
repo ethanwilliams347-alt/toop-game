@@ -7,6 +7,7 @@
 #include "physics/material.h"
 #include "render/cell_pack.h"
 #include "render/depth_rig.h"
+#include "render/material_look.h"
 
 namespace present {
 
@@ -120,8 +121,7 @@ void pack_body(const Grid& g, int body, const Grid::BodyState& s, const gfx::Rec
     const auto own = [&](const Element& e) { return is_structural(e.type) && e.piece_tag == tag; };
     const auto open_air = [&](int x, int y) {
         if (x < 0 || y < 0 || x >= grid_w || y >= grid_h) return true;  // as PAD_TEXEL
-        const ElementType t = g.get_element(x, y).type;
-        return t == ElementType::Empty || t == ElementType::Steam || t == ElementType::Fire;
+        return material_look::open_air(g.get_element(x, y).type);
     };
 
     for (int y = 0; y < box.h; ++y)
