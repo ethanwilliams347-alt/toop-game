@@ -142,6 +142,7 @@ std::vector<SceneDef> load_scene_list(const std::string& path, std::string* erro
         // eventually tunes for nothing; an absent field is a different thing, and
         // the two are kept apart by refusing every spelling that is neither.
         bool seen_mode = false, seen_size = false, seen_scale = false;
+        bool seen_rain = false, seen_wind = false;
         auto first_time = [](bool& seen) {
             const bool first = !seen;
             seen = true;
@@ -241,9 +242,27 @@ std::vector<SceneDef> load_scene_list(const std::string& path, std::string* erro
                     return fail("scale='" + value +
                                 "' is not a usable screen scale (1 to 64 pixels per cell)");
                 def.scale = scale;
+            } else if (key == "rain") {
+                if (!first_time(seen_rain))
+                    return fail("scene '" + def.name + "' names `rain=` twice");
+                int percent = 0;
+                if (!text_record::whole(value, percent) || percent > 100)
+                    return fail("rain='" + value +
+                                "' is not a usable amount of rain (a whole percentage, 0 to 100)");
+                def.environment.rain_percent = static_cast<uint8_t>(percent);
+            } else if (key == "wind") {
+                if (!first_time(seen_wind))
+                    return fail("scene '" + def.name + "' names `wind=` twice");
+                int degrees = 0;
+                if (!text_record::integer(value, degrees) || degrees < -90 || degrees > 90)
+                    return fail("wind='" + value +
+                                "' is not a usable wind (whole degrees the rain leans from "
+                                "straight down, -90 to 90)");
+                def.environment.wind_degrees = static_cast<int8_t>(degrees);
             } else {
                 return fail("'" + key +
-                            "=' is not a scene field (mode, size, scale, level, backdrop, mood)");
+                            "=' is not a scene field (mode, size, scale, level, backdrop, mood, "
+                            "rain, wind)");
             }
         }
 

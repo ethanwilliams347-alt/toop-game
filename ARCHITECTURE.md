@@ -75,6 +75,7 @@ textures, draw calls.
 | Camera, window modes, `settings.txt` | `src/game/camera.h`, `src/game/display.h` (decisions), `src/shell/shell.*` (SDL calls) | `camera_test`, `boot_test` (start-up choice, size lists, the file) |
 | Debug keys, settings menu | `src/game/debug_view.h`, `src/game/settings_menu.h`, `src/main.cpp` (event switch) | `debug_test`, `shell_test` (the menu) |
 | Asset file format | the parser in `src/scene/` (or `src/render/backdrop_set.*`, `src/render/mood.*`), `src/util/text_record.h` | the file's own header in `assets/`; `*_list_test`, `props_test`, `sprites_test`, `backdrop_set_test`, `mood_test` |
+| Rain and wind over a world | `assets/scenes.txt` (`rain=`, `wind=`), `src/physics/environment.h`, `level::start`; drawn by `mood::fill_lit` | `scene_list_test`, `level_test`, `mood_test` |
 | New scene | `assets/scenes.txt`, a level file, BMPs | `scene_test`, `scene_list_test` |
 | Bind a sprite | `python tools/load_sprite.py <key> <file.bmp>` | never hardcode asset paths |
 | What appears on screen from game state | `src/present/present.*` | `present_test` |
@@ -187,6 +188,11 @@ Arrows point from includer to included.
   loose, landing or splashing, something catching or being doused. Output only,
   a fixed array cleared each step. The rules for what counts as one occurrence
   (a tumble, a raft, a spreading fire) are in `grid.h`, "telling what happened".
+- `environment.h` -- the weather as the simulation's own fact: `env::Def` (rain
+  percent, wind degrees) from the scene's row, held by `Grid`, and
+  `env::at(def, step)`, a pure integer function. `level::start` sets it, `Grid::reset`
+  clears it, and the renderer reads it through `Grid::environment()`. No step reads
+  it yet, so it is not in a recording's start fingerprint.
 - `random.h` -- stateless randomness: f(position, step, seed).
 - `fixed.h`, `fixed_trig.h`, `int_math.h` -- integer arithmetic for all of the above.
 
@@ -222,7 +228,8 @@ Arrows point from includer to included.
 ### `src/scene/` -- authored files into records (no SDL; each parser rejects a malformed file whole)
 
 - `scene_list.*` -- `assets/scenes.txt`: five positional fields, then named
-  (`mode=`, `size=WxH`, `scale=`, `level=`, `backdrop=`, `mood=`).
+  (`mode=`, `size=WxH`, `scale=`, `level=`, `backdrop=`, `mood=`, `rain=`,
+  `wind=`).
 - `bmp.*` -- reads material and albedo BMPs without SDL; `legend.h` is the
   frozen colour -> material table they're authored in.
 - `scene.*` -- `Scene`, `load_scene` (stamps into a `Grid`).
@@ -259,14 +266,15 @@ Arrows point from includer to included.
   `hidden_cell.h` (`frame::HiddenCell`, split out of `frame.h` so this layer
   can read it; `fill_type` is set by `present::paint_bodies`), `mood.*` (parses a scene's
   `*_mood.txt`: light model, ambient/sun, fog, bloom, grade LUT, vignette,
-  grain, weather, point lights, per-material looks; `mood::legacy()` is
+  grain, fog or dust in dry air, rain speed, point lights, per-material looks; `mood::legacy()` is
   today's look and what a scene with no `mood=` gets). The mood is loaded on
   scene switch (`WorldView::enter_scene`); on GL a `light_model multiply` mood is drawn
   by the light pipeline (`src/gpu/`, below), which reads all of it: ambient,
   sun and point lights in the resolve, fog on the backdrop layers, bloom,
   grade LUT, vignette and grain in post, weather in its own pass, and the
   per-material looks in `cells.frag`. A legacy mood, and every mood on the
-  SDL renderer, draws today's look. `mood::fill_lit` turns one into the
+  SDL renderer, draws today's look. `mood::fill_lit` turns one, with the
+  world's rain and wind (`Grid::environment()`), into the
   pipeline's numbers (`lit::LitFrame`) and the cell look
   (`lit::CellLook`). F3 (GL) reloads the active scene's mood file in place. Format: `src/render/mood.h`, summary in `assets/README.md`.
 - `material_look.h` -- how each material is drawn: a constexpr row per
@@ -549,7 +557,7 @@ art is in `art_src/`. `assets/scenes.txt` lists scenes (material BMP, albedo
 BMP, optional prop list, then `mode=`, `size=`, `scale=`, `backdrop=` a
 `bg_*/backdrop.txt` directory, `level=`, `mood=` a `*_mood.txt` in that
 directory; a mood variant such as `bg_tarn_noir` is a row that reuses its
-set's maps and backdrop and differs only in `mood=`). `assets/shaders/` holds
+set's maps and backdrop and differs only in `mood=`, `rain=` and `wind=`). `assets/shaders/` holds
 the GL renderer's GLSL and `assets/materials/` the cell look's tiles.
 `assets/sprites.txt` maps sprite keys
 to BMPs. Each format is documented at the top of its file and in its parser.

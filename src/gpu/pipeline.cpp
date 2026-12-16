@@ -381,7 +381,7 @@ void Pipeline::run_weather(const Inputs& in, const lit::LitFrame& f) {
     float per_cell = 0.0f, alpha = 0.0f;
     float tint[3] = {1.0f, 1.0f, 1.0f};
     switch (f.weather) {
-        case 1:
+        case lit::WEATHER_RAIN:
             per_cell = 0.03f;
             alpha = 0.45f;
             tint[0] = 0.70f;

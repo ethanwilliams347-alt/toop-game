@@ -19,8 +19,9 @@
 #   sun dir=     x,y the way the light TRAVELS (x right, y DOWN), each -1..1
 #   fog near/far parallax depth, 0 = the world plane, 1 = the sky (1 - factor)
 #   bloom        threshold on linear luminance 0..16; strength 0..4
-#   weather      density 0..1, angle degrees from straight down (+ leans right),
-#                speed cells/s
+#   weather      fog or dust while it is not raining: density 0..1, speed cells/s
+#   rain         speed cells/s; whether it rains, how hard and at what lean is
+#                rain= and wind= on the scene's row in assets/scenes.txt
 #   light x/y    whole world cells, y down (this world's surface is row 264);
 #                radius in cells; flicker 0..1
 #   material     Name as physics/material.h spells it; tint multiplies the
@@ -47,9 +48,9 @@ grade bg_tarn_noir_grade.bmp
 vignette 0.35
 grain 0.035
 
-# Steady rain, leaning a little right: dense enough to read as weather, sparse
-# enough that the lamp halos still show between the streaks.
-weather rain density=0.60 angle=12 speed=240
+# How fast the rain is drawn falling. That it rains at all, how hard and at what
+# lean is rain= and wind= on the bg_tarn_noir row in assets/scenes.txt.
+rain speed=240
 
 # The lamps. bg_tarn's world is flat ground at row 264, a pond at columns
 # 96..152, a sand bank at 520..596 (crest about row 259), the player starting at

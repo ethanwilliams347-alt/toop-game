@@ -14,6 +14,10 @@ Report start(Run& run, const scene_activation::Resolved& size, const scene_list:
     r.unclamped = size.unclamped;
 
     run.reset(seed, r.world_w, r.world_h);
+    // After the reset, which clears it and may replace the grid altogether. Here and
+    // nowhere else, so booting, switching scene, restarting and replaying a
+    // recording all get the weather the scene's row states.
+    run.grid.set_environment(def.environment);
 
     if (!def.declared_empty() && scene.width > 0) r.scene_cells = load_scene(run.grid, scene, 0, 0);
     r.scene_placed_nothing = !def.declared_empty() && r.scene_cells == 0;
@@ -85,6 +89,10 @@ std::vector<Line> describe(const Report& r, const scene_list::SceneDef& def) {
     info("Scene: " + def.name + ", " + std::to_string(r.world_w) + "x" + std::to_string(r.world_h) +
          ", " + std::to_string(r.scene_cells) + " cells placed");
     if (r.scene_placed_nothing) warn("the scene named no material anywhere - the world is empty.");
+
+    if (def.environment != env::Def{})
+        info("Weather: rain " + std::to_string(def.environment.rain_percent) + "%, wind " +
+             std::to_string(def.environment.wind_degrees) + " degrees");
 
     if (!r.player_on_floor) {
         if (r.player_standing)

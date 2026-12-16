@@ -7,6 +7,8 @@
 #include "game/boot.h"
 #include "game/input_log.h"
 #include "game/level.h"
+#include "game/replay.h"
+#include "game/session.h"
 #include "scene/level_files.h"
 #include "scene/level_list.h"
 #include "scene/scene_list.h"
@@ -269,6 +271,64 @@ void test_shipped_scenes() {
     }
 }
 
+// The weather a world holds is its scene row's, however the world came to be. Through
+// Session and replay, which are what the game and the replay tools call, so a path
+// that built its world some other way would show up here.
+void test_environment() {
+    replay::World noir, tarn, valley;
+    std::string why;
+    const bool loaded = replay::load("bg_tarn_noir", "assets/", noir, why) &&
+                        replay::load("bg_tarn", "assets/", tarn, why) &&
+                        replay::load("bg_valley", "assets/", valley, why);
+    check("environment: the wet scene and two dry ones load", loaded, why);
+    if (!loaded) return;
+    const env::Now wet = env::at(noir.def.environment, 0);
+    check("environment: ...and the wet one is wet", wet.rain_percent > 0);
+
+    const auto owner = std::make_unique<Session>(7);
+    Session& s = *owner;
+    const auto start = [&](const replay::World& w) {
+        s.start(w.size, w.def, w.loaded.scene, w.loaded.level);
+    };
+    const auto now = [&] { return s.run().grid.environment(); };
+
+    check("environment: a world no scene has started is calm", now() == env::Now{});
+    start(noir);
+    check("environment: a scene's world has its row's weather", now() == wet);
+    const input_log::Header recorded = s.recording().header;
+    for (int i = 0; i < 30; ++i) s.replay(Input{});
+    check("environment: ...and still has it after stepping", now() == wet);
+    start(noir);
+    check("environment: restarting keeps it", now() == wet);
+    // First a world the same size, whose grid is wiped in place, then one that is
+    // not, whose grid is replaced.
+    start(tarn);
+    check("environment: switching to its dry twin clears it", now() == env::Now{});
+    start(noir);
+    check("environment: ...and switching back restores it", now() == wet);
+    start(valley);
+    check("environment: a dry scene of another size is dry", now() == env::Now{});
+    start(noir);
+    check("environment: ...and the wet one is wet again after it", now() == wet);
+
+    const auto replayed = std::make_unique<Session>(recorded.seed);
+    check("environment: a recording of the wet scene replays into its weather",
+          replay::start(*replayed, noir, recorded) && replayed->run().grid.environment() == wet);
+
+    Grid g(8, 8);
+    g.set_environment(noir.def.environment);
+    g.reset(Grid::DEFAULT_SEED);
+    check("environment: Grid::reset goes back to calm", g.environment() == env::Now{});
+
+    const auto says_weather = [](const scene_list::SceneDef& def) {
+        for (const level::Line& l : level::describe(level::Report{}, def))
+            if (l.text.find("Weather:") != std::string::npos) return true;
+        return false;
+    };
+    check("environment: the start-up lines give the weather only where there is some",
+          says_weather(noir.def) && !says_weather(tarn.def));
+}
+
 }  // namespace
 
 int main() {
@@ -276,5 +336,6 @@ int main() {
     test_scene_list_level_field();
     test_start();
     test_shipped_scenes();
+    test_environment();
     return report();
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "element.h"
+#include "environment.h"
 #include "random.h"
 #include "fixed_trig.h"
 #include "world_note.h"
@@ -134,6 +135,13 @@ public:
     // 1-based index of that step. Readable for the same reason the seed is: a save
     // file needs both numbers to say where a run had got to.
     uint64_t steps() const { return step_count; }
+
+    // The weather over this world. level::start sets it from the scene's row, after
+    // the reset; reset() clears it, so one scene's rain never outlives its world.
+    // What is kept is the row's definition and never the current weather, which is
+    // worked out from it and the step each time it is asked for.
+    void set_environment(const env::Def& def) { environment_ = def; }
+    env::Now environment() const { return env::at(environment_, step_count); }
 
     // Number of chunks that will be swept on the next step. Exposed for tests and
     // for the on-screen diagnostic, so "is anything actually sleeping?" is
@@ -468,6 +476,8 @@ private:
     // structure just moved are not marked as already updated and still get their
     // turn in the sweep.
     uint64_t step_count = 0;
+
+    env::Def environment_;
 
     // True if the cell at (x, y) may move into (tx, ty). Vertical moves are allowed
     // only when gravitationally favourable: a mover travelling down must be denser

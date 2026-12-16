@@ -4,11 +4,12 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "physics/environment.h"
 #include "physics/material.h"
 #include "render/lit_frame.h"
 
 // A scene's mood: how its light, air and materials look, Rain World style. A
-// daylight scene stays daylight; a noir scene gets night, rain, fog and neon.
+// daylight scene stays daylight; a noir scene gets night, wet rock, fog and neon.
 // Read from `assets/<set>/<set>[_<variant>]_mood.txt`, which a scene names with
 // `mood=<set>/<file>_mood.txt` in assets/scenes.txt (scene_list.h refuses any
 // other ending, and any folder but the scene's own backdrop= one). A scene that
@@ -27,7 +28,9 @@
 // Render data only, so floats are fine here, and nothing in it may ever reach
 // the simulation: a mood changes what a cell looks like, never what it is.
 // Element::color stays the albedo and stays hashed into replays; everything a
-// mood does is applied on top of it at draw time.
+// mood does is applied on top of it at draw time. Rain and wind are facts about
+// the world, so they are on the scene's row (scene/scene_list.h) and a mood says
+// only how fast the rain is drawn falling.
 //
 // SDL-free and GL-free, like backdrop_set: this is the record, and the GL
 // passes that consume it (the plan's R3-R6) read it const.
@@ -92,10 +95,15 @@
 //       a lamp stands in the world plane and a painted layer far behind it.
 //       The world, sprites and each lamp's own hot core are unaffected.
 //
-//   weather none | rain | fog | dust density=<d> angle=<deg> speed=<cells/s>
-//       Default none. `none` takes no fields; the others need all three.
-//       density 0..1; angle -90..90 degrees from straight down, positive
-//       leaning toward +x; speed 0..2000 cells per second.
+//   weather none | fog | dust density=<d> speed=<cells/s>
+//       Wisps or motes in the air while it is not raining. Default none. `none`
+//       takes no fields; the others need both. density 0..1; speed 0..2000
+//       cells per second. They are given the scene's wind= as their angle.
+//       `weather rain` is refused: whether it rains is the scene row's rain=.
+//
+//   rain speed=<cells/s>                      default 240.
+//       How fast rain is drawn falling, 0..2000, when the scene has any. Under
+//       rain the `weather` line is not drawn.
 //
 //   light x=<cell> y=<cell> color=<r>,<g>,<b> radius=<cells> [flicker=<f>]
 //       REPEATABLE, up to MAX_LIGHTS. A point light at a world cell (x, y each
@@ -136,7 +144,7 @@
 //     grade bg_tarn_noir_grade.bmp
 //     vignette 0.35
 //     grain 0.04
-//     weather rain density=0.7 angle=12 speed=60
+//     rain speed=240
 //     light x=210 y=150 color=1,0.62,0.25 radius=48 flicker=0.1   # sodium lamp
 //     light x=420 y=140 color=0.2,0.9,1.4 radius=30 flicker=0.3   # neon
 //     material Water tint=0.7,0.85,0.9 reflect=0.6 spec=0.4 depth=0.5
@@ -147,7 +155,9 @@
 namespace mood {
 
 enum class LightModel : uint8_t { Legacy, Multiply };
-enum class WeatherKind : uint8_t { None, Rain, Fog, Dust };
+// What a mood may put in the air. Numbered as lit::LitFrame::weather is, where 1 is
+// rain: missing here on purpose, so that no mood can hold it.
+enum class WeatherKind : uint8_t { None = 0, Fog = 2, Dust = 3 };
 
 // Linear colour. Light colours may exceed 1 (over-bright); surface colours
 // (fog, tint) have their own ranges in the format above.
@@ -179,7 +189,7 @@ struct Bloom {
 
 struct Weather {
     WeatherKind kind = WeatherKind::None;
-    float density = 0.0f, angle = 0.0f, speed = 0.0f;  // angle in degrees
+    float density = 0.0f, speed = 0.0f;
     bool operator==(const Weather&) const = default;
 };
 
@@ -221,6 +231,7 @@ struct Mood {
     float grain = 0.0f;
     float lamp_backdrop = 0.25f;
     Weather weather;
+    float rain_speed = 240.0f;  // cells per second
     std::vector<PointLight> lights;
     // Indexed by ElementType, so a draw looks a cell's material up without a
     // search or an allocation.
@@ -249,10 +260,11 @@ bool load(const std::string& path, Mood& out, std::string* error);
 Mood load_for_scene(const std::string& field, const std::string& assets_dir, std::string* error);
 
 // The mood's half of a frame of the GL multiply light model (render/lit_frame.h):
-// ambient, sun, point lights. Leaves the frame half (origin, screen rect, time)
-// as it found it. Meaningful only when light_model is Multiply; a Legacy mood
+// ambient, sun, point lights, atmosphere. `now` is the world's weather
+// (Grid::environment) and decides whether it rains, how hard and at what lean.
+// Leaves the frame half (origin, screen rect, time) as it found it. Meaningful only when light_model is Multiply; a Legacy mood
 // is drawn by the CPU light pass and never gets here.
-void fill_lit(const Mood& m, lit::LitFrame& out);
+void fill_lit(const Mood& m, const env::Now& now, lit::LitFrame& out);
 
 // The cells' look under this mood: the `material` lines, and the sun's
 // direction for the rim. `on` is true only for a Multiply mood -- a Legacy
