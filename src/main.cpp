@@ -631,7 +631,8 @@ int main(int argc, char* argv[]) {
                 if (e.key.keysym.sym == SDLK_F12 && !repeat && display.gl) {
                     char name[32];
                     std::snprintf(name, sizeof(name), "frame_%03d.bmp", saved_frames++);
-                    const bool saved = shell::save_frame_bmp(*display.gl, (beside_exe + name).c_str());
+                    const bool saved =
+                        shell::save_frame_bmp(*display.gl, (beside_exe + name).c_str());
                     record_notice = saved ? std::string("SAVED ") + name : "FRAME SAVE FAILED";
                     record_notice_timer = 2.0;
                 }

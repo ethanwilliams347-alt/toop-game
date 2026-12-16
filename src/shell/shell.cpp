@@ -154,7 +154,7 @@ std::string enter_game_folder(const char* root) {
                      SDL_GetError());
         return {};
     }
-    const std::string home = base;
+    std::string home = base;
     SDL_free(base);
 
     if (root) {
