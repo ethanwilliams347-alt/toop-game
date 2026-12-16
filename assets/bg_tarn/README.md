@@ -60,8 +60,9 @@ legacy look.
 `bg_tarn_noir_mood.txt` is a second mood for the same world and backdrop: the
 lake at night in the rain, Backbone-style -- cold teal ambient and moon, fog,
 rain, warm sodium lamps along the shore and two neon accents, wet reflective
-rock. It names `bg_tarn_noir_grade.bmp` (noir grade). It is read by the
+rock. The rain itself is `rain=` and `wind=` on the scene's row in `scenes.txt`;
+the mood only sets how fast it falls. It names `bg_tarn_noir_grade.bmp` (noir grade). It is read by the
 `bg_tarn_noir` scene, which is this folder's world and layers under that mood;
 it lives here rather than in a `bg_tarn_noir/` folder because nothing but the
-light differs, and copying eleven layers and two maps to change the light would
+light and the weather differs, and copying eleven layers and two maps to change the light would
 be two sets drifting apart.

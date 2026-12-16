@@ -124,13 +124,16 @@ An agent can only be left alone if it can see and replay the real game. Now it c
     enemy and arrow. Arrows then catch fire from flames without special code.
 
 ### Stage 4 -- One environment
-12. **`Environment` in the simulation.** Rain, wind and day phase as a pure function of
-    (scene definition, step). The mood keeps the colours; the simulation owns the facts.
+12. **`Environment` in the simulation.** Done. `src/physics/environment.h`: rain and wind
+    as a pure function of (scene definition, step), stated as `rain=` and `wind=` on the
+    scene's row. The mood keeps the look; the simulation owns the facts. No step reads
+    them until 13 and 14. Day phase joins the record when 15 gives it a reader.
 13. **Rain that matters.** Puts out exposed fire, cools, makes steam. A settled scene in
     the rain must still report 0 awake chunks.
 14. **Wind.** Pushes spray, steam and flame only. Wind 0 stays bit-identical.
 15. **Light that respects the world.** Lamps cast shadows; a lit mood for `empty`; the
-    night sky is a night sky.
+    night sky is a night sky. Adds day phase to the environment record (12), since
+    this is the first thing to read it.
 
 ### Stage 5 -- Room for the story
 16. **Items.** A fixed pool with a table row per kind, for pickups and thrown things.

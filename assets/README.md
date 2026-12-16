@@ -55,7 +55,9 @@ fog, bloom, the colour grade, vignette, grain, weather, point lights and
 per-material looks. A scene names one with `mood=<set>/<file>_mood.txt` in
 `scenes.txt`; without one it draws in the built-in `legacy` mood, which is the
 look the game had before moods. Render data only -- nothing in a mood changes
-the simulation. The parser and the authoritative spec are
+the simulation. Rain and wind are facts about the world, so they are `rain=` and
+`wind=` on the scene's row, and a mood that says `weather rain` is refused. The
+parser and the authoritative spec are
 `src/render/mood.h`; this is the summary.
 
 - **Naming:** the file ends `_mood.txt` (the scene list refuses anything else)
@@ -87,7 +89,8 @@ is required unless marked optional.
 | `grade` | `<file>.bmp` | LUT strip in this folder (`tools/make_lut.py`) | none |
 | `vignette` | `v` | 0..1 | 0 |
 | `grain` | `g` | 0..1 | 0 |
-| `weather` | `none` \| `rain`\|`fog`\|`dust` `density=d angle=deg speed=s` | `none` takes no fields; d 0..1, angle -90..90 from straight down (+ leans to +x), s 0..2000 cells/s | `none` |
+| `weather` | `none` \| `fog`\|`dust` `density=d speed=s` | drawn while it is not raining, at the angle of the row's `wind=`; `none` takes no fields; d 0..1, s 0..2000 cells/s | `none` |
+| `rain` | `speed=s` | how fast rain is drawn falling, 0..2000 cells/s; how hard and at what lean is the row's `rain=` and `wind=` | 240 |
 | `light` (repeatable, up to 64) | `x=c y=c color=r,g,b radius=c [flicker=f]` | world cells 0..999999; colour 0..8; 0 < radius <= 1024 cells; flicker 0..1 optional | -- |
 | `material` (repeatable, once per material) | `<Name> [tint=r,g,b] [texture=stem] [strength=] [rim=] [reflect=] [spec=] [depth=]` | Name spelled as in `MATERIALS` (`Sand Water Wall Wood Oil Steam Fire Charred`, not `Empty`); at least one field; tint 0..2 each; the rest 0..1. A field that does nothing to that material is an error: all take `tint`; Sand also `rim`; Wall, Wood, Charred also `texture strength rim`; Water also `texture strength reflect spec depth`; Oil also `spec depth` (`src/render/material_look.h`) | tint 1, no texture, rest 0 |
 
@@ -102,7 +105,7 @@ bloom threshold=0.9 strength=0.6
 grade bg_tarn_noir_grade.bmp
 vignette 0.35
 grain 0.04
-weather rain density=0.7 angle=12 speed=60
+rain speed=240
 light x=210 y=150 color=1,0.62,0.25 radius=48 flicker=0.1   # sodium lamp
 light x=420 y=140 color=0.2,0.9,1.4 radius=30 flicker=0.3   # neon
 material Water tint=0.7,0.85,0.9 reflect=0.6 spec=0.4 depth=0.5
