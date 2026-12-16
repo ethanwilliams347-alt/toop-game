@@ -84,6 +84,18 @@ public:
     // 1x1 pad texel, which the shader reads as an Empty cell everywhere.
     void upload_cell_pack(const uint32_t* texels, int w, int h);
 
+    // One loose body through body.frag: the cells' look, in a lit frame with the
+    // look on and the Legacy cell view, for the atlas upload_body_pack last
+    // described. Any other frame draws the plain turned blit.
+    void blit_body(const gfx::Texture& tex, const gfx::Rect& src, const gfx::FRect& dst,
+                   double angle_deg, const gfx::FPoint& pivot, const gfx::BodyBlit& body) override;
+
+    // Writes `rect` of the body pack (present::paint_bodies), an RGBA8UI atlas of
+    // atlas_w x atlas_h that lies texel for texel over the bodies' colour atlas.
+    // Allocated on the first call and when the size changes.
+    void upload_body_pack(int atlas_w, int atlas_h, const gfx::Rect& rect, const uint32_t* texels,
+                          int pitch_bytes);
+
     // The cells' look under the multiply model (R4a/R4b; lit::CellLook): set
     // before frame::compose, every frame, since it carries the frame's origin
     // and step. It applies only to cells drawn inside a lit frame in the Legacy
@@ -174,8 +186,9 @@ private:
 
     bool init(std::string& why);
     bool build_program(const char* vert, const char* frag, unsigned& out, std::string& log) const;
-    bool build_programs(unsigned& sprite, unsigned& cells, std::string& log) const;
+    bool build_programs(unsigned& sprite, unsigned& cells, unsigned& body, std::string& log) const;
     void bind_cell_uniforms();
+    void send_material_look(unsigned program) const;
     void apply_draw_buffers();
     bool resize_target(int w, int h);
     void begin_frame();
@@ -201,6 +214,17 @@ private:
     unsigned cell_tex_ = 0;  // RGBA8UI, the material pack
     int cell_tex_w_ = 0, cell_tex_h_ = 0;
     CellView cell_view_ = CellView::Legacy;
+    // body.frag: its per-body uniforms, the pack beside the colour atlas, and
+    // where blit_cells last put the world (top-left and pixels per cell). What
+    // every body shares is sent with the first one after it changes.
+    unsigned body_program_ = 0;
+    int bu_scale_ = -1, bu_src_ = -1, bu_src_last_ = -1, bu_home_ = -1, bu_turn_ = -1,
+        bu_settle_ = -1;
+    unsigned body_tex_ = 0;
+    int body_tex_w_ = 0, body_tex_h_ = 0;
+    float grid_px_[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+    float grid_snap_x_ = 0.0f, grid_snap_y_ = 0.0f;  // what snapping moved it by
+    bool body_look_sent_ = false;
     unsigned vao_ = 0, vbo_ = 0;
     unsigned white_ = 0;     // 1x1 opaque white, the "texture" of every fill
     unsigned fbo_ = 0, fbo_tex_ = 0;

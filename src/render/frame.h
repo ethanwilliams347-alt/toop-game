@@ -58,6 +58,8 @@ struct BodySprite {
     float x, y;
     float pivot_x, pivot_y;
     float angle_deg;
+    // What keeps its material look through the fall (gfx::BodyBlit).
+    gfx::BodyBlit body{};
 };
 
 // HiddenCell (a loose body's cell and what shows there instead) is in

@@ -5,6 +5,7 @@
 #include "game/camera.h"
 #include "game/pacer.h"
 #include "physics/material.h"
+#include "render/cell_pack.h"
 #include "render/depth_rig.h"
 
 namespace present {
@@ -103,11 +104,100 @@ void lure_lights(const Run& run, float alpha, std::vector<lit::PointLight>& out)
     }
 }
 
+namespace {
+
+// One body's rectangle of the body pack; present.h has the layout. `box` is the
+// shape's bounds in its own frame and `src` where they are in the atlas.
+void pack_body(const Grid& g, int body, const Grid::BodyState& s, const gfx::Rect& box,
+               const gfx::Rect& src, uint8_t tag, float settle, std::vector<uint32_t>& pack) {
+    const std::vector<Grid::BodyCell>& shape = g.body_shape(body);
+    const std::vector<int>& at = g.body_cells(body);
+    const int grid_w = g.get_width(), grid_h = g.get_height();
+    const auto texel = [&](int x, int y) -> uint32_t& {
+        return pack[static_cast<size_t>(src.y + y - box.y) * BODY_ATLAS_W +
+                    static_cast<size_t>(src.x + x - box.x)];
+    };
+    const auto own = [&](const Element& e) { return is_structural(e.type) && e.piece_tag == tag; };
+    const auto open_air = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= grid_w || y >= grid_h) return true;  // as PAD_TEXEL
+        const ElementType t = g.get_element(x, y).type;
+        return t == ElementType::Empty || t == ElementType::Steam || t == ElementType::Fire;
+    };
+
+    for (int y = 0; y < box.h; ++y)
+        for (int x = 0; x < box.w; ++x) texel(box.x + x, box.y + y) = 0u;
+    // The types first, so that the masks can ask the rectangle what is in the shape.
+    for (size_t k = 0; k < shape.size(); ++k) {
+        const Element e = g.get_element(at[k] % grid_w, at[k] / grid_w);
+        texel(shape[k].x, shape[k].y) =
+            cell_pack::texel(static_cast<uint32_t>(e.type), 0u, 0u, e.temperature);
+    }
+    const auto in_shape = [&](int x, int y) {
+        return x >= box.x && y >= box.y && x < box.x + box.w && y < box.y + box.h &&
+               (texel(x, y) & 0xFFu) != 0u;
+    };
+
+    const float c = std::cos(fx::to_float(s.theta)), sn = std::sin(fx::to_float(s.theta));
+    // The quarter turn it will be set down at, exactly.
+    static constexpr int COS[4] = {1, 0, -1, 0};
+    static constexpr int SIN[4] = {0, 1, 0, -1};
+    const int quarter = fx::quarters(s.rest_theta) & 3;
+    const int qc = COS[quarter], qs = SIN[quarter];
+    const float lcx = fx::to_float(s.shape_cx), lcy = fx::to_float(s.shape_cy);
+    const float rest_x = fx::to_float(s.rest_x), rest_y = fx::to_float(s.rest_y);
+
+    for (size_t k = 0; k < shape.size(); ++k) {
+        const int sx = shape[k].x, sy = shape[k].y;
+        // Cell index to column and row; the division is meant to truncate.
+        const int wx = at[k] % grid_w, wy = at[k] / grid_w;
+        int rx = wx, ry = wy;
+        if (s.squares) {
+            const float dx = static_cast<float>(sx) + 0.5f - lcx;
+            const float dy = static_cast<float>(sy) + 0.5f - lcy;
+            rx = static_cast<int>(std::floor(rest_x + dx * static_cast<float>(qc) -
+                                             dy * static_cast<float>(qs)));
+            ry = static_cast<int>(std::floor(rest_y + dx * static_cast<float>(qs) +
+                                             dy * static_cast<float>(qc)));
+        }
+        uint32_t now = 0, rest = 0, bit = 1;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
+                if (!in_shape(sx + dx, sy + dy)) {
+                    const auto fdx = static_cast<float>(dx), fdy = static_cast<float>(dy);
+                    const int nx = wx + static_cast<int>(std::lround(fdx * c - fdy * sn));
+                    const int ny = wy + static_cast<int>(std::lround(fdx * sn + fdy * c));
+                    if (open_air(nx, ny) || own(g.get_element(nx, ny))) now |= bit;
+                }
+                if (settle > 0.0f) {
+                    const int nx = rx + dx, ny = ry + dy;
+                    // At a square rest its cells are the shape turned, so the
+                    // neighbour is turned back and looked for there; the grid still
+                    // holds the pose before. Resting at an angle they are the ones
+                    // the grid holds.
+                    const bool body_there =
+                        s.squares ? in_shape(sx + dx * qc + dy * qs, sy - dx * qs + dy * qc)
+                                  : !open_air(nx, ny);
+                    if (!body_there &&
+                        (open_air(nx, ny) || (s.squares && own(g.get_element(nx, ny)))))
+                        rest |= bit;
+                }
+                bit <<= 1;
+            }
+        }
+        texel(sx, sy) |= cell_pack::texel(0u, now, rest, 0u);
+    }
+}
+
+}  // namespace
+
 void paint_bodies(const Run& run, float alpha, std::vector<uint32_t>& atlas,
-                  std::vector<frame::BodySprite>& out, std::vector<frame::HiddenCell>& hidden) {
+                  std::vector<frame::BodySprite>& out, std::vector<frame::HiddenCell>& hidden,
+                  std::vector<uint32_t>* pack) {
     out.clear();
     hidden.clear();
     atlas.resize(static_cast<size_t>(BODY_ATLAS_W) * BODY_ATLAS_H, 0u);
+    if (pack) pack->resize(atlas.size(), 0u);
     const Grid& g = run.grid;
     const std::vector<uint32_t>& pixels = g.get_pixels();
     const int grid_w = g.get_width(), grid_h = g.get_height();
@@ -197,6 +287,7 @@ void paint_bodies(const Run& run, float alpha, std::vector<uint32_t>& atlas,
         // the renderer draws without resampling. A hair off one, it resamples, and
         // every edge of the picture can land a screen pixel from the cell's.
         float angle_deg = th * 57.29578f;
+        float settle = 0.0f;
         const float ease =
             1.0f - (static_cast<float>(s.steps_to_sleep) - 1.0f - alpha) / SETTLE_STEPS;
         if (ease > 0.0f) {
@@ -223,16 +314,20 @@ void paint_bodies(const Run& run, float alpha, std::vector<uint32_t>& atlas,
                 cy = ty;
                 angle_deg = s.squares ? 90.0f * static_cast<float>(fx::quarters(s.rest_theta))
                                       : th * 57.29578f;
+                settle = 1.0f;
             } else {
                 const float smooth = ease * ease * (3.0f - 2.0f * ease);
                 cx += (tx - cx) * smooth;
                 cy += (ty - cy) * smooth;
                 angle_deg = (th + (target - th) * smooth) * 57.29578f;
+                settle = smooth;
             }
         }
 
         out.push_back(frame::BodySprite{src, cx, cy, lcx - static_cast<float>(min_x),
-                                        lcy - static_cast<float>(min_y), angle_deg});
+                                        lcy - static_cast<float>(min_y), angle_deg,
+                                        gfx::BodyBlit{s.home_x + min_x, s.home_y + min_y, settle}});
+        if (pack) pack_body(g, i, s, gfx::Rect{min_x, min_y, w, h}, src, tag, settle, *pack);
     }
 }
 

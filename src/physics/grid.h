@@ -196,6 +196,11 @@ public:
         // body_shape is stored about. The shape turns about this point.
         fx::v shape_cx = 0, shape_cy = 0;
 
+        // The world cell the shape's origin was on when it came loose, so
+        // home + body_shape()[k] is where cell k stood: what keeps the
+        // renderer's material tile fixed to the piece.
+        int home_x = 0, home_y = 0;
+
         // Steps left before it goes back to being cells, if it stays as still as
         // it has been, and the pose those cells will be in, if it is lying near
         // enough square to be set down square (`squares`). The renderer eases the
@@ -1296,6 +1301,10 @@ private:
         fx::v prev_theta = 0;
         fx::v start_theta = 0, rest_theta = 0;
         int64_t support = 0;
+
+        // BodyState's: written by start_body and read only by body_state, so it
+        // is no part of the simulation and no fingerprint needs it.
+        int home_x = 0, home_y = 0;
 
         // The lattice point of the shape the pose turns about, relative to the
         // shape's origin. Moved, each step, to the contact pressing hardest on the

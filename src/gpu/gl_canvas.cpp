@@ -96,7 +96,7 @@ bool GlCanvas::init(std::string& why) {
     }
 
     std::string log;
-    if (!build_programs(program_, cells_program_, log) || !pipeline_.build(shader_dir_, log)) {
+    if (!build_programs(program_, cells_program_, body_program_, log) || !pipeline_.build(shader_dir_, log)) {
         why = log;
         return false;
     }
@@ -155,7 +155,9 @@ GlCanvas::~GlCanvas() {
         if (gl::DeleteProgram) {
             if (program_) gl::DeleteProgram(program_);
             if (cells_program_) gl::DeleteProgram(cells_program_);
+            if (body_program_) gl::DeleteProgram(body_program_);
             if (cell_tex_) gl::DeleteTextures(1, &cell_tex_);
+            if (body_tex_) gl::DeleteTextures(1, &body_tex_);
             if (vbo_) gl::DeleteBuffers(1, &vbo_);
             if (vao_) gl::DeleteVertexArrays(1, &vao_);
             if (white_) gl::DeleteTextures(1, &white_);
@@ -177,21 +179,24 @@ bool GlCanvas::build_program(const char* vert, const char* frag, unsigned& out,
     return gpu::build_program(shader_dir_, vert, frag, out, log);
 }
 
-// Both or neither: the sprite program and the cells program share sprite.vert,
-// so a half-taken reload could leave the two drawing from different versions of
-// it.
-bool GlCanvas::build_programs(unsigned& sprite, unsigned& cells, std::string& log) const {
+// All or none: the three programs share sprite.vert and the cells and bodies
+// share material.glsl, so a half-taken reload could leave them drawing from
+// different versions of either.
+bool GlCanvas::build_programs(unsigned& sprite, unsigned& cells, unsigned& body,
+                              std::string& log) const {
     if (!build_program("sprite.vert", "sprite.frag", sprite, log)) return false;
-    if (!build_program("sprite.vert", "cells.frag", cells, log)) {
-        gl::DeleteProgram(sprite);
-        sprite = 0;
-        return false;
+    if (build_program("sprite.vert", "cells.frag", cells, log)) {
+        if (build_program("sprite.vert", "body.frag", body, log)) return true;
+        gl::DeleteProgram(cells);
+        cells = 0;
     }
-    return true;
+    gl::DeleteProgram(sprite);
+    sprite = 0;
+    return false;
 }
 
-// The cells program's sampler units are fixed (colour on 0, pack on 1), so they
-// are set once per program rather than per draw.
+// The cells and body programs' sampler units are fixed (colour on 0, pack on 1,
+// tiles on 2), so they are set once per program rather than per draw.
 void GlCanvas::bind_cell_uniforms() {
     gl::UseProgram(cells_program_);
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_tex"), 0);
@@ -203,6 +208,20 @@ void GlCanvas::bind_cell_uniforms() {
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_tiles"), 2);
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_behind"), 3);
     cu_look_ = gl::GetUniformLocation(cells_program_, "u_look");
+
+    gl::UseProgram(body_program_);
+    const auto loc = [&](const char* n) { return gl::GetUniformLocation(body_program_, n); };
+    gl::Uniform1i(loc("u_tex"), 0);
+    gl::Uniform1i(loc("u_pack"), 1);
+    gl::Uniform1i(loc("u_tiles"), 2);
+    gl::Uniform1fv(loc("u_emissive"), lit::MAX_TYPES, constants_.emissive);
+    bu_scale_ = loc("u_scale");
+    bu_src_ = loc("u_src");
+    bu_src_last_ = loc("u_src_last");
+    bu_home_ = loc("u_home");
+    bu_turn_ = loc("u_turn");
+    bu_settle_ = loc("u_settle");
+    body_look_sent_ = false;
     gl::UseProgram(program_);
 }
 
@@ -343,15 +362,22 @@ void GlCanvas::ensure_lut(const char* path) {
 
 bool GlCanvas::reload_shaders() {
     flush();
-    // The light passes first: they keep their old programs on a failure, so a
-    // broken pass shader leaves everything as it was.
-    if (!pipeline_.build(shader_dir_, error_)) return false;
-    unsigned sprite = 0, cells = 0;
-    if (!build_programs(sprite, cells, error_)) return false;
+    unsigned sprite = 0, cells = 0, body = 0;
+    if (!build_programs(sprite, cells, body, error_)) return false;
+    // The light passes last: they keep their old programs on a failure and take
+    // the new ones on success, so nothing after them may fail.
+    if (!pipeline_.build(shader_dir_, error_)) {
+        gl::DeleteProgram(sprite);
+        gl::DeleteProgram(cells);
+        gl::DeleteProgram(body);
+        return false;
+    }
     gl::DeleteProgram(program_);
     gl::DeleteProgram(cells_program_);
+    gl::DeleteProgram(body_program_);
     program_ = sprite;
     cells_program_ = cells;
+    body_program_ = body;
     u_scale_ = -1;  // looked up again against the new program
     fog_now_ = 0.0f;  // a new program starts with u_fog at zero
     unlit_now_ = 0.0f;  // and u_unlit
@@ -584,6 +610,83 @@ void GlCanvas::textured(const gfx::Texture& tex, const gfx::Rect* src, const gfx
     quad(t->id, t->blend, c, u0, v0, u1, v1, OPAQUE_WHITE);
 }
 
+// The uniforms of material.glsl, for whichever program included it.
+void GlCanvas::send_material_look(unsigned program) const {
+    const auto loc = [&](const char* n) { return gl::GetUniformLocation(program, n); };
+    gl::Uniform3fv(loc("u_tint"), lit::MAX_TYPES, &look_.tint[0][0]);
+    gl::Uniform1fv(loc("u_strength"), lit::MAX_TYPES, look_.strength);
+    gl::Uniform1fv(loc("u_rim"), lit::MAX_TYPES, look_.rim);
+    // Untextured materials have a mean of -1, which the shader reads as "no
+    // tile" (Uniform1iv is not loaded, and a float array says it as well).
+    float mean[lit::MAX_TYPES];
+    for (int i = 0; i < lit::MAX_TYPES; ++i) mean[i] = tile_on_[i] ? tile_mean_[i] : -1.0f;
+    gl::Uniform1fv(loc("u_tile_mean"), lit::MAX_TYPES, mean);
+    gl::Uniform2f(loc("u_sun_dir"), look_.sun_dir[0], look_.sun_dir[1]);
+}
+
+void GlCanvas::blit_body(const gfx::Texture& tex, const gfx::Rect& src, const gfx::FRect& dst,
+                         double angle_deg, const gfx::FPoint& pivot, const gfx::BodyBlit& body) {
+    const bool look = lit_ && look_.on && cell_view_ == CellView::Legacy && body_tex_ &&
+                      body_tex_w_ == tex.w && body_tex_h_ == tex.h;
+    if (!look) {
+        textured(tex, &src, dst, angle_deg, &pivot, gfx::Flip::None);
+        return;
+    }
+    // One draw a body: each has an angle and a home of its own.
+    begin_frame();
+    flush();
+    gl::UseProgram(body_program_);
+    if (!body_look_sent_) {
+        const auto loc = [&](const char* n) { return gl::GetUniformLocation(body_program_, n); };
+        send_material_look(body_program_);
+        gl::Uniform2f(bu_scale_, 2.0f / static_cast<float>(target_w_),
+                      2.0f / static_cast<float>(target_h_));
+        gl::Uniform4f(loc("u_grid"), grid_px_[0], grid_px_[1], grid_px_[2], grid_px_[3]);
+        gl::Uniform2i(loc("u_origin"), look_.origin_x, look_.origin_y);
+        body_look_sent_ = true;
+    }
+    gl::Uniform2i(bu_src_, src.x, src.y);
+    gl::Uniform2i(bu_src_last_, src.x + src.w - 1, src.y + src.h - 1);
+    gl::Uniform2i(bu_home_, body.home_x, body.home_y);
+    const double rad = angle_deg * 3.14159265358979323846 / 180.0;
+    gl::Uniform2f(bu_turn_, static_cast<float>(std::cos(rad)), static_cast<float>(std::sin(rad)));
+    gl::Uniform1f(bu_settle_, body.settle);
+    gl::ActiveTexture(GL_TEXTURE1);
+    gl::BindTexture(GL_TEXTURE_2D, body_tex_);
+    gl::ActiveTexture(GL_TEXTURE2);
+    gl::BindTexture(GL_TEXTURE_2D, tiles_tex_ ? tiles_tex_ : white_);
+    gl::ActiveTexture(GL_TEXTURE0);
+    // To the pixel nearest where the cells as drawn have it. textured() truncates,
+    // and so does blit_cells, each its own rectangle, so a piece lying exactly on
+    // its cells was drawn up to a pixel off them and jumped by that as it settled.
+    const gfx::FRect on_grid{std::floor(dst.x + grid_snap_x_ + 0.5f),
+                             std::floor(dst.y + grid_snap_y_ + 0.5f), dst.w, dst.h};
+    textured(tex, &src, on_grid, angle_deg, &pivot, gfx::Flip::None);
+    flush();
+    gl::UseProgram(program_);
+}
+
+void GlCanvas::upload_body_pack(int atlas_w, int atlas_h, const gfx::Rect& rect,
+                                const uint32_t* texels, int pitch_bytes) {
+    flush();
+    if (!body_tex_) gl::GenTextures(1, &body_tex_);
+    gl::BindTexture(GL_TEXTURE_2D, body_tex_);
+    gl::PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (body_tex_w_ != atlas_w || body_tex_h_ != atlas_h) {
+        gl::PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, atlas_w, atlas_h, 0, GL_RGBA_INTEGER,
+                       GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        body_tex_w_ = atlas_w;
+        body_tex_h_ = atlas_h;
+    }
+    gl::PixelStorei(GL_UNPACK_ROW_LENGTH, pitch_bytes / static_cast<int>(sizeof(uint32_t)));
+    gl::TexSubImage2D(GL_TEXTURE_2D, 0, rect.x, rect.y, rect.w, rect.h, GL_RGBA_INTEGER,
+                      GL_UNSIGNED_BYTE, texels);
+    gl::PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+}
+
 void GlCanvas::blit_cells(const gfx::Texture& colour, const gfx::FRect& dst) {
     const GlTexture* t = tex_of(colour);
     if (!t) return;
@@ -591,6 +694,14 @@ void GlCanvas::blit_cells(const gfx::Texture& colour, const gfx::FRect& dst) {
     if (d.w <= 0 || d.h <= 0) return;
     begin_frame();
     flush();  // whatever is batched was drawn with the sprite program
+    // For the bodies, which fade into the world's tile as they settle.
+    grid_px_[0] = static_cast<float>(d.x);
+    grid_px_[1] = static_cast<float>(d.y);
+    grid_snap_x_ = grid_px_[0] - dst.x;
+    grid_snap_y_ = grid_px_[1] - dst.y;
+    grid_px_[2] = static_cast<float>(d.w) / static_cast<float>(colour.w);
+    grid_px_[3] = static_cast<float>(d.h) / static_cast<float>(colour.h);
+    body_look_sent_ = false;
     const bool look = lit_ && look_.on && cell_view_ == CellView::Legacy;
     // Before anything is bound for the cells: the copy binds its own texture.
     if (look) copy_behind();
@@ -607,18 +718,10 @@ void GlCanvas::blit_cells(const gfx::Texture& colour, const gfx::FRect& dst) {
     gl::Uniform1i(cu_look_, look ? 1 : 0);
     if (look) {
         const auto loc = [&](const char* n) { return gl::GetUniformLocation(cells_program_, n); };
-        gl::Uniform3fv(loc("u_tint"), lit::MAX_TYPES, &look_.tint[0][0]);
-        gl::Uniform1fv(loc("u_strength"), lit::MAX_TYPES, look_.strength);
-        gl::Uniform1fv(loc("u_rim"), lit::MAX_TYPES, look_.rim);
+        send_material_look(cells_program_);
         gl::Uniform1fv(loc("u_reflect"), lit::MAX_TYPES, look_.reflect);
         gl::Uniform1fv(loc("u_spec"), lit::MAX_TYPES, look_.spec);
         gl::Uniform1fv(loc("u_depth"), lit::MAX_TYPES, look_.depth);
-        // Untextured materials have a mean of -1, which the shader reads as "no
-        // tile" (Uniform1iv is not loaded, and a float array says it as well).
-        float mean[lit::MAX_TYPES];
-        for (int i = 0; i < lit::MAX_TYPES; ++i) mean[i] = tile_on_[i] ? tile_mean_[i] : -1.0f;
-        gl::Uniform1fv(loc("u_tile_mean"), lit::MAX_TYPES, mean);
-        gl::Uniform2f(loc("u_sun_dir"), look_.sun_dir[0], look_.sun_dir[1]);
         gl::Uniform2i(loc("u_origin"), look_.origin_x, look_.origin_y);
         gl::Uniform1i(loc("u_step"), static_cast<int>(look_.step & 0x3FFFFFFFu));
         gl::ActiveTexture(GL_TEXTURE2);
@@ -668,6 +771,7 @@ void GlCanvas::upload_cell_pack(const uint32_t* texels, int w, int h) {
 
 void GlCanvas::set_cell_look(const lit::CellLook& look) {
     look_ = look;
+    body_look_sent_ = false;
     bool same = tiles_tex_ != 0;
     for (int i = 0; i < lit::MAX_TYPES; ++i) same = same && look_.texture[i] == tile_stems_[i];
     if (!same) load_material_tiles();
