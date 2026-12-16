@@ -178,6 +178,26 @@ inline bool parse_window_mode(const char* value, WindowMode& out) {
     return false;
 }
 
+// How much of the camera's shake (present/feedback.h) the player wants. Three steps
+// and not a slider: it is either too much, or a little too much, or fine.
+enum class Shake { Off, Low, Full };
+
+inline constexpr const char* SHAKE_NAMES[] = {"off", "low", "full"};
+inline constexpr int SHAKE_COUNT = 3;
+
+constexpr float shake_share(Shake s) {
+    return s == Shake::Full ? 1.0f : (s == Shake::Low ? 0.4f : 0.0f);
+}
+
+inline bool parse_shake(const char* value, Shake& out) {
+    for (int i = 0; i < SHAKE_COUNT; ++i) {
+        if (!display_detail::value_is(value, SHAKE_NAMES[i])) continue;
+        out = static_cast<Shake>(i);
+        return true;
+    }
+    return false;
+}
+
 // Everything settings.txt holds, and everything the settings menu changes.
 //
 // `size` is the window's size in the mode it goes with: the windowed size, the
@@ -190,6 +210,7 @@ struct DisplaySettings {
     // loop spends a whole core and the GPU on frames the display never shows.
     bool vsync = true;
     RendererChoice renderer = RendererChoice::Gl;
+    Shake shake = Shake::Full;
 
     bool operator==(const DisplaySettings&) const = default;
 };
@@ -204,6 +225,7 @@ struct DisplaySettings {
 //   resolution=<W>x<H>
 //   vsync=on|off
 //   renderer=sdl|gl
+//   shake=off|low|full
 //
 // A file from before display= and vsync= existed holds resolution= alone (and
 // perhaps renderer=), and loads as the windowed size it always meant.
@@ -230,6 +252,8 @@ inline DisplaySettings load_settings(const char* path = SETTINGS_PATH) {
             if (display_detail::value_is(line + 6, "off")) s.vsync = false;
         } else if (std::strncmp(line, "renderer=", 9) == 0) {
             parse_renderer_choice(line + 9, s.renderer);
+        } else if (std::strncmp(line, "shake=", 6) == 0) {
+            parse_shake(line + 6, s.shake);
         }
     }
     std::fclose(f);
@@ -241,7 +265,7 @@ inline DisplaySettings load_settings(const char* path = SETTINGS_PATH) {
 // not, because the player's only evidence either way is what happens on the
 // next launch.
 //
-// Every line already in the file that is not one of these four keys is kept,
+// Every line already in the file that is not one of these five keys is kept,
 // in order, so a key some later feature adds by hand survives a trip through
 // the menu. Comment and blank lines are dropped and the header rewritten.
 inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_PATH) {
@@ -252,7 +276,8 @@ inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_
             if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
             if (std::strncmp(line, "display=", 8) == 0 ||
                 std::strncmp(line, "resolution=", 11) == 0 ||
-                std::strncmp(line, "vsync=", 6) == 0 || std::strncmp(line, "renderer=", 9) == 0)
+                std::strncmp(line, "vsync=", 6) == 0 || std::strncmp(line, "renderer=", 9) == 0 ||
+                std::strncmp(line, "shake=", 6) == 0)
                 continue;
             keep.emplace_back(line);
             if (keep.back().back() != '\n') keep.back() += '\n';
@@ -267,6 +292,7 @@ inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_
         std::fprintf(f, "resolution=%dx%d\n", s.size.window_w, s.size.window_h);
     std::fprintf(f, "vsync=%s\n", s.vsync ? "on" : "off");
     std::fprintf(f, "renderer=%s\n", s.renderer == RendererChoice::Gl ? "gl" : "sdl");
+    std::fprintf(f, "shake=%s\n", SHAKE_NAMES[static_cast<int>(s.shake)]);
     for (const std::string& l : keep) std::fputs(l.c_str(), f);
     return std::fclose(f) == 0;
 }

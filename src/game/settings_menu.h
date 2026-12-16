@@ -34,8 +34,8 @@ namespace menu {
 enum class Key { Prev, Next, Left, Right, Confirm, Back };
 
 // The rows, top to bottom.
-enum class Row { Display, Resolution, VSync, Renderer, Apply, Quit };
-inline constexpr int ROW_COUNT = 6;
+enum class Row { Display, Resolution, VSync, Shake, Renderer, Apply, Quit };
+inline constexpr int ROW_COUNT = 7;
 
 enum class Act {
     None,   // handled; stay on the menu
@@ -159,6 +159,10 @@ inline void change(State& s, int step, const ScreenOptions& o) {
                 p.size = detail::step_size(p.window, p.size, step, o);
             break;
         case Row::VSync: p.vsync = !p.vsync; break;
+        case Row::Shake:
+            p.shake =
+                static_cast<Shake>(detail::cycle(static_cast<int>(p.shake), SHAKE_COUNT, step));
+            break;
         case Row::Renderer:
             p.renderer =
                 p.renderer == RendererChoice::Sdl ? RendererChoice::Gl : RendererChoice::Sdl;
@@ -358,6 +362,9 @@ inline View view(const State& s, const ScreenOptions& o, RendererChoice running,
     }
 
     row(Row::VSync, "VSYNC", p.vsync ? "ON" : "OFF", p.vsync != a.vsync, true);
+
+    static const char* const SHAKE_LABELS[] = {"OFF", "LOW", "FULL"};
+    row(Row::Shake, "SHAKE", SHAKE_LABELS[static_cast<int>(p.shake)], p.shake != a.shake, true);
 
     {
         RowView* r =
