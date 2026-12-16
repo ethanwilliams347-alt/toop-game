@@ -2,6 +2,7 @@
 #include "element.h"
 #include "random.h"
 #include "fixed_trig.h"
+#include <array>
 #include <vector>
 #include <cstdint>
 
@@ -78,6 +79,20 @@ public:
 
     void set_element(int x, int y, ElementType type);
     void paint(int x, int y, ElementType type, uint32_t color);
+
+    // The colour set_element gives `type` from now on, in place of the material
+    // table's jittered one -- or 0 to go back to the table. A scene sets it for
+    // its liquids (load_scene) so that water the brush or a reaction makes is the
+    // same colour as the water the map was drawn with; without it, brush water was
+    // the table's bright teal in a pond the art had painted dark slate, and the two
+    // sat side by side in one pool. Used verbatim, with no jitter, because the
+    // authored water it has to match is one flat colour. reset() clears it, so a
+    // palette never outlives the map that set it. Opaque colours only: 0 is the
+    // "unset" mark, and every colour a scene authors has alpha 0xFF.
+    void set_palette_color(ElementType type, uint32_t color) {
+        palette[static_cast<size_t>(type)] = color;
+    }
+    uint32_t palette_color(ElementType type) const { return palette[static_cast<size_t>(type)]; }
 
     // The brush's write path, and the only one that conserves what was already
     // standing in the cell. set_element overwrites, which is right for every other
@@ -338,6 +353,10 @@ private:
     // buffer (pixels) that SDL reads directly.
     std::vector<Element> cells;
     std::vector<uint32_t> pixels;
+
+    // Per-material colour overrides for set_element; see set_palette_color. 0 is
+    // unset, which is every entry on a fresh grid.
+    std::array<uint32_t, static_cast<size_t>(ElementType::Count)> palette{};
 
     bool is_within_bounds(int x, int y) const;
     int get_index(int x, int y) const;
@@ -1184,8 +1203,29 @@ private:
     // the current and threw them off; at 1 the same, less; at 1/2 and below a
     // splashed block took more than fifteen seconds to come to rest, and at 0
     // a raft no longer sat any deeper with the player on it. Anything finite
-    // stops a film down one side lifting a slab out of the water.
+    // stops a film down one side lifting a slab out of the water. Those were
+    // swept before WATERLINE_EASE; since, the suite passes anywhere from 1/2
+    // to 1, so this is no longer the one value that works.
     static constexpr fx::v WATERLINE_SLACK = fx::from_ratio(3, 4);
+
+    // How far, each step, the waterline a floating body is lifted by moves
+    // towards the one it sees beside it (apply_body_forces). Not the one it sees
+    // outright, because the water beside it answers its motion late: a slow
+    // raft going down a row puts that row's water on top of itself at once
+    // (tip_move), which runs off into the gaps beside it and shows there as a
+    // waterline a row or two higher for most of the raft's way back up, until
+    // it has flowed back under it. Lifted by that, a raft is lifted harder
+    // rising than sinking through the same height and gains on every bob: in a
+    // pond three cells wider than it on each side, a 30x4 slab bobbed a cell
+    // from peak to peak, never less, until BODY_MAX_STEPS froze it. Eased over
+    // about two seconds -- several bobs -- the waterline barely moves within
+    // one, so the lift follows the raft's own depth and gives back what it
+    // took, and LIQUID_DRAG settles it. Still quick enough to follow a pond
+    // filling or draining, or a raft drifting into another, in a few seconds.
+    // At 1/32 the narrowest ponds still bobbed half a cell for up to 1800
+    // steps, at 1/64 for up to 650; at this every narrow pond in body_probe's
+    // `pile` scene is at rest within 280.
+    static constexpr fx::v WATERLINE_EASE = fx::from_ratio(1, 128);
 
     // BODY_SLEEP_DRIFT for a body held only by liquid. A body afloat drifts in
     // a gentle bob that half a cell would take for stopped, and stopping it there
@@ -1239,6 +1279,12 @@ private:
         int64_t vx = 0, vy = 0;  // cells per step
         fx::v theta = 0;
         int64_t omega = 0;       // radians per step
+
+        // The waterline it floats against, eased towards what it sees beside it
+        // (WATERLINE_EASE), a 16.16 row; INT64_MAX out of liquid. And the lift
+        // that gave on its last step, 16.16 weight units, for carried_liquid.
+        int64_t waterline = INT64_MAX;
+        int64_t lift = 0;
 
         // Where it started, and where its current stopped count began: see
         // BODY_SLEEP_STEPS. Its total normal impulse this step, for rolling

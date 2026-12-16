@@ -22,14 +22,20 @@
 //   pile      - pieces dropped onto each other, and a slab in a narrow pond: how
 //               many steps each takes to sleep, how often they wake, and whether
 //               any is only frozen at BODY_MAX_STEPS.
+//   bob       - the narrow-pond slab step by step against the water beside it,
+//               and each half-cycle of its bob: does it die out?
+//   rider     - a raft with and without the player on it: how much lower loaded?
 //
 // Usage: body_probe [scene] [every]. With no scene, runs them all.
 #include "physics/grid.h"
+#include "physics/player.h"
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -419,6 +425,131 @@ void pile(int) {
     }
 }
 
+// One slab in a narrow pond, step by step: its centre's height and speed, the
+// water's surface in the column just beside each of its ends (the highest
+// liquid cell there, plus how full it is), and how much of the slab is under
+// that. Then each half-cycle's peak, for whether the bob is dying out. A bob
+// pumped by water that lags the slab shows as a surface still moving the way
+// the slab was moving a few steps before.
+void bob(int every) {
+    std::printf("\n== bob ==\n");
+    for (const int gap : {3, 5, 8}) {
+        for (const int drop : {10, 30}) {
+            Grid g(240, 100);
+            fill(g, 0, 90, 239, 99, ElementType::Wall);
+            fill(g, 0, 40, 59 - gap, 89, ElementType::Wall);
+            fill(g, 90 + gap, 40, 239, 89, ElementType::Wall);
+            fill(g, 60 - gap, 60, 89 + gap, 89, ElementType::Water);
+            const int y1 = 59 - drop;
+            fill(g, 60, y1 - 3, 89, y1, ElementType::Wood);
+            nudge(g, 70, y1 - 4);
+            // The surface in column x: the top of the highest liquid there.
+            const auto surface = [&](int x) {
+                for (int y = 40; y < 90; ++y) {
+                    const Element& e = g.get_element(x, y);
+                    if (e.type == ElementType::Water)
+                        return y + 1 - static_cast<double>(e.mass) / Grid::LIQUID_FULL;
+                }
+                return 90.0;
+            };
+            std::printf("  gap %d drop %d:\n", gap, drop);
+            double last = 0, last_v = 0;
+            int rest = -1;
+            std::vector<double> turns;
+            for (int s = 1; s <= 1800; ++s) {
+                g.update();
+                if (g.tipping_count() == 0) {
+                    if (s > 5) {
+                        rest = s;
+                        break;
+                    }
+                    continue;
+                }
+                const Grid::BodyState b = g.body_state(0);
+                const double cy = b.y / 65536.0, vy = b.vy / 65536.0;
+                // The columns just past the slab's ends, from its centre and
+                // half its width.
+                const int left = static_cast<int>(b.x / 65536.0 - 15.0) - 1;
+                const int right = static_cast<int>(b.x / 65536.0 + 15.0);
+                const double wl = surface(left), wr = surface(right);
+                // How far its bottom (cy + 2) is under the lower side's surface.
+                const double under = cy + 2 - std::max(wl, wr);
+                if (every > 0 && s % every == 0 && s <= 400)
+                    std::printf("    step %4d cy %7.3f vy %+7.4f  water L %6.3f R %6.3f  "
+                                "under %+6.3f\n",
+                                s, cy, vy, wl, wr, under);
+                // A turn is where vy changes sign; counted after the plunge.
+                if (s > 60 && (last_v < 0) != (vy < 0)) turns.push_back(last);
+                last = cy;
+                last_v = vy;
+            }
+            std::printf("    rest step %d, turning heights:", rest);
+            for (size_t i = 0; i < turns.size() && i < 40; ++i) std::printf(" %.2f", turns[i]);
+            std::printf("\n    peak to peak per half-cycle:");
+            for (size_t i = 1; i < turns.size() && i < 40; ++i)
+                std::printf(" %.2f", std::abs(turns[i] - turns[i - 1]));
+            std::printf("\n");
+        }
+    }
+}
+
+// A 40x3 wooden raft in a wide pool, with and without the player standing on
+// it: how deep it floats, as its continuous centre (the cells' rows are whole,
+// and a raft asleep has been rounded by up to half a row) against the pool's
+// surface far from it. 720 of wood against water's 10 a cell is a draft of 1.8
+// rows; the player's 240 more is 2.4, so loaded it should float about 0.6 of a
+// row deeper.
+void rider(int every) {
+    std::printf("\n== rider ==\n");
+    double draft[2] = {0, 0};
+    for (const bool loaded : {false, true}) {
+        Grid g(200, 100);
+        fill(g, 0, 90, 199, 99, ElementType::Wall);
+        fill(g, 0, 40, 0, 89, ElementType::Wall);
+        fill(g, 199, 40, 199, 89, ElementType::Wall);
+        fill(g, 1, 60, 198, 89, ElementType::Water);
+        fill(g, 80, 50, 119, 52, ElementType::Wood);
+        nudge(g, 100, 49);
+        Player p(96, 20);
+        double sum = 0;
+        int n = 0;
+        for (int s = 1; s <= 600; ++s) {
+            g.update();
+            if (loaded) {
+                p.update(g, PlayerInput{});
+                for (int k = 0; k < p.push_count(); ++k) {
+                    const BoxPush& q = p.push(k);
+                    g.queue_impulse(q.x, q.y, q.jx, q.jy);
+                }
+            }
+            if (g.tipping_count() == 0) continue;
+            // The surface far from the raft, where nothing it does reaches.
+            double surface = 90;
+            for (int y = 40; y < 90; ++y) {
+                const Element& e = g.get_element(10, y);
+                if (e.type == ElementType::Water) {
+                    surface = y + 1 - static_cast<double>(e.mass) / Grid::LIQUID_FULL;
+                    break;
+                }
+            }
+            const double d = g.body_state(0).y / 65536.0 + 1.5 - surface;
+            if (every > 0 && s % every == 0)
+                std::printf("    %s step %3d draft %.3f\n", loaded ? "loaded" : "empty ", s, d);
+            // Once the drop has settled: the loaded raft never sleeps, the
+            // player keeps it awake; the empty one does, and its last steps as
+            // a body are its float.
+            if (s > 100) {
+                sum += d;
+                ++n;
+            }
+        }
+        draft[loaded] = n > 0 ? sum / n : 0;
+        std::printf("  %s: mean draft %.3f over %d steps afloat as a body\n",
+                    loaded ? "loaded" : "empty ", draft[loaded], n);
+    }
+    std::printf("  loaded floats %.3f rows deeper (weight says 0.6)\n", draft[1] - draft[0]);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -436,5 +567,7 @@ int main(int argc, char** argv) {
     if (want("current")) current(every);
     if (want("raft")) raft(every);
     if (want("pile")) pile(every);
+    if (want("bob")) bob(every);
+    if (want("rider")) rider(every);
     return 0;
 }

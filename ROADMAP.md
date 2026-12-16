@@ -1,0 +1,177 @@
+# Roadmap: one connected world
+
+Written 2026-12-15 against `playtest-2` @ `6c93ab1`. This is the brief for the
+autonomous sessions that follow. Project rules are in [CLAUDE.md](CLAUDE.md) and the
+map is [ARCHITECTURE.md](ARCHITECTURE.md); neither is repeated here.
+
+## What "unified" means here
+
+**Every fact about the world is stated once, in the simulation. The picture, the
+sound, the camera and the tests all read that one fact.**
+
+Today the two halves are each good and barely talk to each other. Rain is drawn but
+doesn't wet anything. The simulation writes down what happened every step and nobody
+reads it. A wooden wall is textured, rimmed wood until it breaks off, then it's a flat
+sprite until it lands.
+
+Story, setting and characters stay out of this on purpose. The work is to build the
+places where they will plug in, not to guess what they are.
+
+### The scene that proves it
+
+One short recorded session in the rainy night tarn, replayed the same way every time:
+
+> A fire burns under a wooden shelter. The exposed half hisses out in the rain and
+> steams; the sheltered half spreads. The beam reddens before it catches. It burns
+> through, breaks, and is still visibly the same beam as it falls. It hits the pond:
+> the water heaves, the camera jolts, you hear it. The lamp's shadow swings as the
+> beam passes in front of it.
+
+Each clause needs one connection that doesn't exist yet. When the scene works, the
+engine is unified, and nothing in it depends on the story.
+
+## Where things stand
+
+- Release build clean, 28/28 tests pass (2026-12-15).
+- PR #32 is merged. The raft-bob and water-colour fixes passed their playtest and land
+  with this file.
+- `grid_bench --focus` baseline on `6c93ab1`, placement on, 5 reps:
+
+| Row | Median | Spread |
+|---|---|---|
+| churning | 23.53 ms/step | 0.2% |
+| cascading | 17.55 ms/step | 0.5% |
+| light/fire | 4.92 ms/frame | 5.0% |
+| light/dark | 0.58 ms/frame | 2.0% |
+
+Those rows use a 1920x1080-cell world. Real scenes are far smaller. With sand and water
+pouring across the whole world, a step costs about **1.1 ms** at `bg_tarn`'s size and
+**4.4 ms** at `bg_tarn_wide`'s, out of 16.7 ms. There is room to add systems.
+
+## What the audit found
+
+Checked by running something, or by reading the exact lines:
+
+| Finding | Where |
+|---|---|
+| **Bug.** A grain or water cell that slept an exact multiple of 256 steps hangs in mid-air when its support is dug out. Reproduced at 256, 512, 768 and 1024, for both sand and water; every other length from 1 to 1100 falls. The comment calling this harmless is wrong. | `frame_tag` in `src/physics/grid.h`; `Grid::step_cell` |
+| **Nothing reads the event log.** All 12 kinds are written each step; the only readers are tests. No world events exist (collapse, splash, ignition). | `src/game/events.h`, `src/game/run.cpp` |
+| There is no audio at all. | `SDL_Init` in `src/main.cpp` |
+| Loose pieces lose their material look: drawn as plain sprites, no tile, tint or rim. | `draw_bodies` in `src/render/frame.cpp`; `assets/shaders/sprite.frag` |
+| Lamps shine through walls. Lamp light is distance only; sun and fire do respect walls. | light loop in `assets/shaders/resolve.frag` |
+| The game opens on `empty`, the one scene without the lit renderer. | `assets/scenes.txt` |
+| The noir night scene still has the sunset's sun in the sky. | frame capture; it shares `bg_tarn`'s backdrop |
+| Four commits changed the simulation or scene loading without bumping `FORMAT_VERSION`, so older recordings would load and may diverge. Fixed in stage 0. | `src/game/input_log.h` |
+| Enemy placement is off, and its tests are written to pass while it is off, so placement is untested. | `src/game/level.h`, `tests/test_level.cpp` |
+| Mood settings that do nothing: `spec` on solids, `reflect` on oil. | `liquid()` in `assets/shaders/cells.frag` |
+| `main()` is one 1,530-line function with 11 capturing lambdas. | `src/main.cpp` |
+
+Found by reading only, so confirm before fixing:
+
+- A buried enemy probably ignores arrow knock-back (the dig-out branch zeroes it; the
+  player had the same problem and was fixed).
+- A body that hits `BODY_MAX_STEPS` is frozen where it is and nothing re-checks it.
+- With all 255 piece tags in use, two pieces can share one.
+- Water under a raft probably draws too shallow.
+
+Already in good shape, leave alone: the `MATERIALS` and `REACTIONS` tables, `BoxBody`
+movement, `Grid::queue_impulse`, `level::start`, the SDL/float boundary, the pass graph.
+
+## The plan
+
+Each line is about one PR. Stages are in order because each one protects the next.
+
+### Stage 0 -- Land what is open
+Done: PR #32, the raft bob and the water palette, with `FORMAT_VERSION` 15 covering the
+four bumps that were missed.
+
+### Stage 1 -- Make autonomy trustworthy
+An agent can only be left alone if it can see and replay the real game.
+1. **Missed wake-up fix.** Regression test: sweep sleep lengths 1-1100 over a plugged
+   shaft. Candidate: when a sleeping chunk wakes, keep its rect one extra step. Avoid
+   extra work in `step_cell`, the hottest path. Bump `FORMAT_VERSION`.
+2. **`Session`.** Move the step, command queue and recorder out of `main.cpp` into an
+   SDL-free type. Add `replay_test`: two or three short committed recordings with
+   fingerprints every N steps, and an explicit command to re-bless them.
+3. **`WorldView`.** Move frame drawing out of `main.cpp`. Add
+   `replay_shot <log> step=N out.bmp`, the true frame with player, enemies and HUD. It
+   replaces `preview_frame`, which draws none of those.
+
+### Stage 2 -- One matter
+4. **Pieces stay themselves.** Loose bodies and spray use the same material shading as
+   cells. Proof: a slab drawn as cells and as an unrotated body match.
+5. **One look table.** `src/render/material_look.h`, constexpr, one row per material
+   (shading class, emission, heat response). Shaders get flags as uniforms and stop
+   naming material numbers. Reject mood settings that can't have an effect.
+6. **Visible heat.** Wood reddens before it catches; charcoal glows in its cracks.
+   Temperature already reaches the shader and is unused.
+7. **Lifetimes as table columns,** so smoke or ash becomes a row, not a branch.
+
+### Stage 3 -- One set of consequences
+8. **World events.** Collapse, landing, splash, ignition, dousing. Merged per chunk and
+   capped, output only.
+9. **Feedback table.** `src/present/feedback.*`: one row per event giving shake, flash,
+   particles, hold and sound. Shake moves a drawing copy of the camera, never the one
+   the cursor aims with.
+10. **Audio foundation.** SDL2's own audio device, a pure mixer tested on buffers,
+    synthesised placeholder sounds. A missing device means silence, not an error.
+11. **Shared verbs.** One `Hit`, one knock, one heat rule, one `Target` for player,
+    enemy and arrow. Arrows then catch fire from flames without special code.
+
+### Stage 4 -- One environment
+12. **`Environment` in the simulation.** Rain, wind and day phase as a pure function of
+    (scene definition, step). The mood keeps the colours; the simulation owns the facts.
+13. **Rain that matters.** Puts out exposed fire, cools, makes steam. A settled scene in
+    the rain must still report 0 awake chunks.
+14. **Wind.** Pushes spray, steam and flame only. Wind 0 stays bit-identical.
+15. **Light that respects the world.** Lamps cast shadows; a lit mood for `empty`; the
+    night sky is a night sky.
+
+### Stage 5 -- Room for the story
+16. **Items.** A fixed pool with a table row per kind, for pickups and thrown things.
+17. **Regions and scene requests.** Named rectangles in level files that raise an event;
+    `request_scene(name, entry)`.
+18. **Placement on and tested,** per scene instead of one global switch.
+19. **16-bit piece ids,** stored in bytes structural cells don't use.
+20. **`Bodies` as its own type,** lifted out of `Grid` with no behaviour change.
+
+### Deliberately not doing
+- **A generic entity-component system.** Few kinds, small fixed pools, and replays
+  depend on order. Shared verbs give the benefit without the rewrite.
+- **Multithreading the simulation.** Possible, but it breaks every recording and the
+  numbers above say it isn't needed.
+- **Materials or enemies as data files.** Their compile-time checks are worth more.
+- **New looks on the SDL renderer.** Frozen as fallback and test reference.
+- **Dialogue, quests, scripting, saves, inventory.** Nothing to design against yet.
+
+## How a session runs
+
+- **Cap:** at most 5 PRs, then stop with a report of what changed, what is untested and
+  what is blocked.
+- **First session:** items 1, 2, 3, 4 and 8+9 (shake and particles, no sound). Three that
+  make the work checkable, two that can be seen and felt.
+- **Parallelism:** agents design, read and review in parallel; one writer at a time,
+  because there is one checkout and one `build/`. Subagents: opus, low effort.
+- **Gates for every PR:** the rules in CLAUDE.md, plus `replay_test` once it exists. A
+  refactor must leave every fingerprint unchanged. A behaviour change says so and
+  re-blesses on purpose.
+- **Every visible change** comes with before/after captures.
+- **Anything judged by feel** goes into PLAYTEST.md and isn't called done until Ethan
+  has played it.
+- **If blocked,** skip to the next unblocked item and report it. Don't work around an
+  invariant.
+
+## Decisions for Ethan
+
+| Question | Default if unanswered |
+|---|---|
+| May a session merge to `main` once its gates pass? | **Yes** (answered 2026-12-15). |
+| Should weather change play (rain kills fire), or stay scenery? | **It changes play** (answered 2026-12-15). |
+| Placeholder synthesised sounds? | Yes, easy to turn off. |
+| Should enemies appear in levels again? | Stay off until item 18. |
+| Softer falling-block damage since the throw cap (stone 41 -> 17)? | Keep it. |
+
+## To start
+
+> Read ROADMAP.md and check it against git. Run the first session: at most 5 PRs, stop
+> with a report. Use subagents.

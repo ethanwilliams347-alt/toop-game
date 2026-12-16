@@ -750,11 +750,16 @@ int main() {
     }
 
     // --- the raft carries the player's weight ---
-    // The same raft with and without the player on it: loaded, it floats lower
-    // -- the mean row of its cells, over a hundred steps of bobbing, since a
-    // raft loaded at one end also tips and its top row is the end in the air.
+    // The same 40x3 raft with and without the player on it: loaded, it floats
+    // deeper by about the player's weight -- 720 of wood is a draft of 1.8 rows
+    // in water, and the player's 240 more is 2.4. Its draft is its continuous
+    // centre against the pool's surface far from it, averaged while it is a
+    // body: its cells are whole rows, and a raft gone to sleep is rounded by up
+    // to half of one, which once had the empty and the loaded raft in the same
+    // three rows. The empty raft sleeps once it has settled; the player keeps
+    // the loaded one awake.
     {
-        const auto raft_depth = [](bool loaded) {
+        const auto raft_draft = [](bool loaded) {
             Grid g(200, 100);
             fill(g, 0, 90, 199, 99, ElementType::Wall);
             fill(g, 0, 40, 0, 89, ElementType::Wall);
@@ -763,29 +768,34 @@ int main() {
             fill(g, 80, 50, 119, 52, ElementType::Wood);
             nudge(g, 100, 49);
             Player p(96, 20);
-            int64_t rows = 0, cells = 0;
-            for (int s = 0; s < 300; ++s) {
+            int64_t sum = 0, n = 0;  // 16.16 rows
+            for (int s = 1; s <= 400; ++s) {
                 if (loaded) {
                     step_coupled(g, p, NOTHING, 1);
                 } else {
                     g.update();
                 }
-                if (s < 200) continue;
-                for (int y = 0; y < 100; ++y)
-                    for (int x = 0; x < 200; ++x)
-                        if (g.get_element(x, y).type == ElementType::Wood) {
-                            rows += y;
-                            ++cells;
-                        }
+                if (s <= 100 || g.tipping_count() == 0) continue;
+                int64_t surface = 0;
+                for (int y = 40; y < 90; ++y) {
+                    const Element& e = g.get_element(10, y);
+                    if (e.type != ElementType::Water) continue;
+                    surface =
+                        int64_t{y + 1} * fx::ONE - int64_t{e.mass} * fx::ONE / Grid::LIQUID_FULL;
+                    break;
+                }
+                sum += g.body_state(0).y + 3 * fx::ONE / 2 - surface;
+                ++n;
             }
-            return cells > 0 ? 100 * rows / cells : 0;  // hundredths of a row
+            return n > 0 ? 100 * sum / n / fx::ONE : 0;  // hundredths of a row
         };
-        const int64_t empty = raft_depth(false), loaded = raft_depth(true);
-        check("a raft with the player on it floats lower than one without", loaded > empty,
-              "mean row x100 empty " + std::to_string(empty) + ", loaded " +
-                  std::to_string(loaded));
-        check("and still floats", loaded < 100 * 62,
-              "mean row x100 " + std::to_string(loaded) + ", surface at row 60");
+        const int64_t empty = raft_draft(false), loaded = raft_draft(true);
+        check("a raft with the player on it floats deeper than one without, by its weight",
+              loaded - empty >= 35 && loaded - empty <= 90,
+              "draft x100 empty " + std::to_string(empty) + ", loaded " + std::to_string(loaded) +
+                  ", weight says 60 deeper");
+        check("and still floats", loaded > 0 && loaded < 300,
+              "draft x100 " + std::to_string(loaded) + ", raft 3 rows deep");
     }
 
     // --- a body moving into the player pushes it, rather than burying it ---
