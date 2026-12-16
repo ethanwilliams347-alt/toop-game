@@ -1331,6 +1331,7 @@ private:
         bool moved = false;  // whether any cell has changed place since it started
         bool touching = false;  // had a contact, or was in liquid, on its last step
         bool contact = false;   // had a contact on its last step, liquid aside
+        bool told_loose = false;  // for the notes, below; here to share the padding
 
         // Continuous state, 16.16. Position is the centre of mass in world cells
         // (cell x spans [x, x + 1)); angle is clockwise on screen (y points down).
@@ -1377,11 +1378,10 @@ private:
         int64_t grip = 0, bounce = 0;  // its material's, 16.16 fractions
 
         // For the notes ("telling what happened") and nothing else; the solve and
-        // the motion never read them. Whether it has been told as loose; the
-        // fastest it closed on anything this step and where; when it last hit
+        // the motion never read them. told_loose, above, is whether PieceLoosed has
+        // been told. Then the fastest it closed on anything this step and where; when it last hit
         // something fast, and how fast the hit that was told was; and when it last
         // pushed liquid aside fast. Steps, 0 for never.
-        bool told_loose = false;
         int64_t hit_speed = 0, hit_x = 0, hit_y = 0;
         uint64_t land_step = 0;
         int64_t land_speed = 0;

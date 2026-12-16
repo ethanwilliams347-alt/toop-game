@@ -194,8 +194,8 @@ void test_settings_file() {
           load_settings(path).renderer == RendererChoice::Gl);
 
     write("resolution=1x1\nrenderer=sdl\nshake=full\nfuture_key=7\n");
-    const DisplaySettings want{WindowMode::Borderless, {3440, 1440}, false, RendererChoice::Gl,
-                               Shake::Low};
+    const DisplaySettings want{
+        WindowMode::Borderless, {3440, 1440}, false, RendererChoice::Gl, Shake::Low};
     check("settings: saving succeeds", save_settings(want, path));
     check("settings: what was saved loads back, every field", load_settings(path) == want);
     {

@@ -84,7 +84,8 @@ int main(int argc, char** argv) {
     check("a crate set down does not move the view", crate.steps == 0);
     check("a slab is felt, by less than half a cell",
           slab.furthest * SCALE >= 2.0f && slab.furthest < 0.5f);
-    check("...and is over within a third of a second", slab.steps <= 20, std::to_string(slab.steps));
+    check("...and is over within a third of a second", slab.steps <= 20,
+          std::to_string(slab.steps));
     check("a collapse is felt more", collapse.furthest > 2.0f * slab.furthest);
     check("...but never past its limit", collapse.furthest <= Feedback::SHAKE_CELLS * 1.12f);
     check("...and is over within a second and a half", collapse.steps <= 90,

@@ -7,9 +7,9 @@ Event::Kind event_of(WorldNote::Kind kind) {
     switch (kind) {
         case WorldNote::Kind::PieceLoosed: return Event::Kind::PieceLoosed;
         case WorldNote::Kind::PieceLanded: return Event::Kind::PieceLanded;
-        case WorldNote::Kind::Splash: return Event::Kind::Splash;
-        case WorldNote::Kind::Ignite: return Event::Kind::Ignite;
-        case WorldNote::Kind::Douse: break;
+        case WorldNote::Kind::Splash:      return Event::Kind::Splash;
+        case WorldNote::Kind::Ignite:      return Event::Kind::Ignite;
+        case WorldNote::Kind::Douse:       break;
     }
     return Event::Kind::Douse;
 }
@@ -136,8 +136,7 @@ void Run::step(const Input& input) {
     grid.update();
     for (int i = 0; i < grid.note_count(); ++i) {
         const WorldNote& n = grid.world_note(i);
-        events_.push(
-            Event{event_of(n.kind), n.x, n.y, n.amount, static_cast<int>(n.material)});
+        events_.push(Event{event_of(n.kind), n.x, n.y, n.amount, static_cast<int>(n.material)});
     }
 
     // After the grid, so the player collides against the world as it now is rather

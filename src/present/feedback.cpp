@@ -119,7 +119,8 @@ void Feedback::burst(const Grid& grid, const Event& e, int event, const Reaction
 
     for (int k = 0; k < count && used_ < CAPACITY; ++k) {
         const auto roll = [&](uint64_t what) {
-            return noise(grid.steps(), static_cast<uint64_t>(event) * 64 + static_cast<uint64_t>(k), what);
+            return noise(grid.steps(), static_cast<uint64_t>(event) * 64 + static_cast<uint64_t>(k),
+                         what);
         };
         // From the nearest open cell. An event is told at a point in or against the
         // thing it happened to: embers come off the top of what caught, and dust
@@ -149,7 +150,8 @@ void Feedback::burst(const Grid& grid, const Event& e, int event, const Reaction
         Speck p;
         p.x = p.prev_x = static_cast<float>(x) + roll(1);
         p.y = p.prev_y = static_cast<float>(y) + roll(2);
-        p.vx = rises ? out * (roll(3) - 0.5f) : out * static_cast<float>(side) * (0.3f + 0.7f * roll(3));
+        p.vx = rises ? out * (roll(3) - 0.5f)
+                     : out * static_cast<float>(side) * (0.3f + 0.7f * roll(3));
         p.vy = -out * (0.4f + 0.6f * roll(4));
         p.gravity = r.gravity;
         p.life = 20 + static_cast<int>(roll(5) * 21.0f);

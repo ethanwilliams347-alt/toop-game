@@ -458,11 +458,11 @@ void test_menu_view() {
     menu::State s;
     menu::open(s, windowed_1080());
     menu::View v = menu::view(s, o, RendererChoice::Sdl, 10);
-    check("seven rows, in order",
-          v.rows.size() == 7 && v.rows[0].label == "DISPLAY" && v.rows[1].label == "RESOLUTION" &&
-              v.rows[2].label == "VSYNC" && v.rows[3].label == "SHAKE" &&
-              v.rows[4].label == "RENDERER" && v.rows[5].label == "APPLY" &&
-              v.rows[6].label == "QUIT");
+    check("seven rows, in order", v.rows.size() == 7 && v.rows[0].label == "DISPLAY" &&
+                                      v.rows[1].label == "RESOLUTION" &&
+                                      v.rows[2].label == "VSYNC" && v.rows[3].label == "SHAKE" &&
+                                      v.rows[4].label == "RENDERER" && v.rows[5].label == "APPLY" &&
+                                      v.rows[6].label == "QUIT");
     if (v.rows.size() != 7) return;
     check("the resolution says how many cells it shows at the scene's scale",
           v.rows[1].value == "1920X1080" && v.rows[1].note == "192X108 CELLS", v.rows[1].note);

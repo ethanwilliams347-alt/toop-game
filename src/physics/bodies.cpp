@@ -805,8 +805,7 @@ void Grid::note_landed(Body& b) {
     // The whole body's mass at the speed of the corner that hit: more than really
     // arrives there when the rest of it is still turning, and near enough for how
     // hard it looks.
-    note(WorldNote::Kind::PieceLanded, cells[b.at.front()].type, x, y,
-         mulq(b.mass, b.hit_speed));
+    note(WorldNote::Kind::PieceLanded, cells[b.at.front()].type, x, y, mulq(b.mass, b.hit_speed));
 }
 
 void Grid::note_splash(Body& b, ElementType liquid) {

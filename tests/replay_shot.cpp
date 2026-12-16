@@ -235,9 +235,10 @@ int shoot(const Options& o, gpu::GlCanvas& gl, const DisplayMode& size) {
 int main(int argc, char** argv) {
     Options o;
     if (!parse(argc, argv, o)) {
-        std::fprintf(stderr,
-                     "usage: replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off] [shake=off]\n"
-                     "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n");
+        std::fprintf(
+            stderr,
+            "usage: replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off] [shake=off]\n"
+            "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n");
         return 2;
     }
 

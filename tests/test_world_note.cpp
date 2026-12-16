@@ -44,8 +44,8 @@ struct Seen {
     }
 };
 
-Seen watch(const char* name, Run& run, int steps,
-           const std::function<void(int)>& before = [](int) {}) {
+Seen watch(
+    const char* name, Run& run, int steps, const std::function<void(int)>& before = [](int) {}) {
     Seen s;
     for (int i = 1; i <= steps; ++i) {
         before(i);
@@ -89,8 +89,8 @@ int main(int argc, char** argv) {
         const Seen s = watch("slab", *run, 600);
         check("a slab comes loose, then lands", s.loosed() >= 1 && s.order.rfind("LG", 0) == 0,
               s.order);
-        check("...and settling is not more landings", s.landed() <= 3 && s.all() == s.loosed() + s.landed(),
-              s.text());
+        check("...and settling is not more landings",
+              s.landed() <= 3 && s.all() == s.loosed() + s.landed(), s.text());
         const Seen after = watch("slab, after", *run, 600);
         check("...and lying there it says nothing", after.all() == 0, after.text());
     }
@@ -126,8 +126,8 @@ int main(int argc, char** argv) {
         const Seen s = watch("fire and flood", *run, 1500, [&](int i) {
             if (i == 200) note_scenes::flood(run->grid);
         });
-        check("a grove on fire and then flooded reports both",
-              s.ignite() >= 1 && s.douse() >= 1, s.text());
+        check("a grove on fire and then flooded reports both", s.ignite() >= 1 && s.douse() >= 1,
+              s.text());
         check("...a place at a time", s.ignite() + s.douse() <= 30, s.text());
         dropped += s.dropped;
     }
