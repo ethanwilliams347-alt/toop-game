@@ -78,6 +78,8 @@ textures, draw calls.
 | New scene | `assets/scenes.txt`, a level file, BMPs | `scene_test`, `scene_list_test` |
 | Bind a sprite | `python tools/load_sprite.py <key> <file.bmp>` | never hardcode asset paths |
 | What appears on screen from game state | `src/present/present.*` | `present_test` |
+| How an event feels: shake, dust | `src/present/feedback.*` (`REACTIONS_TO`) | `feedback_test` (`trace` prints the shake), `TUNING.md` |
+| What the world reports doing | `src/physics/world_note.h`; `Grid::note*` in `grid.cpp` and `bodies.cpp` | `world_note_test` (`trace` prints each event); `replay_test` unchanged |
 | Draw order, layers, light pass | `src/render/frame.cpp` (`frame::LAYERS`); on GL with a multiply mood, `src/gpu/pass_graph.h` | `golden_frame_test`, `gl_frame_test` |
 | Lighting, atmosphere, material looks | `src/render/light.*` (CPU, the reference); `src/render/mood.*` (the scene's `*_mood.txt`); `src/gpu/pipeline.*` + `assets/shaders/light_*.frag`, `sun.frag`, `resolve.frag`, `weather*`, `bloom_*.frag`, `post.frag`, `cells.frag` (GL multiply model) | `light_test`, `gl_frame_test`, `preview_light.exe`, `replay_shot.exe`, `grid_bench --focus` light rows |
 | Player animation | `src/render/player_anim.*` | `src/render/player_sprite.h` is generated -- regenerate with `python tools/player_sheet.py --header` |
@@ -179,6 +181,10 @@ Arrows point from includer to included.
   connected, every row the right width, one `static_assert` per rule over
   `species::ALL`), which is why MSVC builds with a raised `/constexpr:steps`.
 - `arrow.h` / `.cpp` -- arrows, as points outside the grid.
+- `world_note.h` -- what `Grid::update` reports having done: a piece coming
+  loose, landing or splashing, something catching or being doused. Output only,
+  a fixed array cleared each step. The rules for what counts as one occurrence
+  (a tumble, a raft, a spreading fire) are in `grid.h`, "telling what happened".
 - `random.h` -- stateless randomness: f(position, step, seed).
 - `fixed.h`, `fixed_trig.h`, `int_math.h` -- integer arithmetic for all of the above.
 
@@ -193,8 +199,8 @@ Arrows point from includer to included.
   commands waiting for a step, and the player's previous position. The only
   thing that steps the game: `main()` and every replay go through it, and it
   hands out the `Run` const.
-- `events.h` -- what happened in a step (kills, hits, slams, digs) for HUD,
-  shake and sound to react to.
+- `events.h` -- what happened in a step (kills, hits, slams, digs, and the grid's
+  world notes) for shake, dust and, later, sound to react to.
 - `level.h` / `.cpp` -- `level::start`: everything between choosing a scene and
   its first step.
 - `boot.h`, `scene_activation.h` -- decisions `main()` makes before the first
@@ -235,6 +241,10 @@ Arrows point from includer to included.
 - `present.h` / `.cpp` -- the one place that reads both `const Run&` and the
   frame record types: paints the enemy atlas, builds enemy/arrow sprite lists,
   writes HUD text. No SDL calls.
+- `feedback.h` / `.cpp` -- `Feedback`: one table from `Event::Kind` to a camera
+  shake and a burst of specks, stepped once per simulation step. The specks go
+  out with the spray, so they are lit. Adding an event kind without a row does
+  not compile.
 
 ### `src/render/`
 
@@ -365,7 +375,8 @@ Arrows point from includer to included.
   (targets, camera, backdrop, mood, props, walk cycle, enemy and body atlases)
   and draws a `const Session`: `draw_world`, then `draw_hud` from a plain
   `shell::Hud`. The game and `replay_shot` both draw through it. Every step needs
-  its `after_step`, and it must be destroyed before the display.
+  its `after_step`, and it must be destroyed before the display. A frame is drawn
+  through a shaken copy of its camera; the cursor is read through the camera.
 - `main.cpp` -- creates the window, owns the state the event switch dispatches
   to (menu, debug keys, scene index), runs the frame loop.
 
@@ -504,7 +515,7 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   a test.
 - `tests/*_probe.cpp`, `tests/preview_*.cpp`: print numbers or dump frames for
   judging by eye; assert nothing. Don't make them `add_test()`.
-  `replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off]
+  `replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off] [shake=off]
   [view=X,Y|view=stand] [mood=<path>|mood=legacy]` saves one true GL frame of a
   scene or a recording (hidden window), the same bytes every time, for
   side-by-side looks; F12 in the game saves the presented GL frame.
