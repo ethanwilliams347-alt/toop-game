@@ -6,9 +6,9 @@
 #include <cstdint>
 #include <thread>
 #include <vector>
+#include "render/material_look.h"
 #if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>
-#include "render/material_look.h"
 #endif
 
 namespace {
