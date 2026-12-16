@@ -323,6 +323,27 @@ the shake of a crate, a slab and a collapse, step by step.
 
 ---
 
+## Sound
+
+[src/audio/sound.h](src/audio/sound.h)
+
+Every sound is made from its row in `RECIPES`: a gliding sine, gliding noise, one
+envelope. Which event makes which is the last column of `REACTIONS_TO`. These are
+starting guesses, checked for level and length and **not yet tuned by ear**.
+`sound_probe all sounds.wav` writes every one of them in a row, and
+`sound_probe <log.rec> out.wav` a whole session.
+
+| Knob | File | Now | What it does |
+|---|---|---|---|
+| `RECIPES` | [sound.h](src/audio/sound.h) | gains 0.09 (dig) to 0.40 (slam) | Length, attack, loudness, pitch, brightness and the fewest steps between repeats, for each sound. |
+| `HEARD_WHOLE` | [feedback.h](src/present/feedback.h) | 60 cells | Nearer than this an event is heard whole. |
+| `HEARD_NOT_AT_ALL` | [feedback.h](src/present/feedback.h) | 320 cells | Further than this it is silent. Further than a shake is felt, so what happens off screen can be heard. |
+| `RAIN_GAIN` | [mixer.cpp](src/audio/mixer.cpp) | 0.10 | How loud the heaviest rain is. A scene's `rain=` scales it. |
+| `RAIN_CUTOFF` | [mixer.cpp](src/audio/mixer.cpp) | 3500 Hz | Higher hisses, lower roars. |
+| `CEILING` | [mixer.h](src/audio/mixer.h) | 0.8 | No sample is louder than this; past it everything is turned down together. |
+
+---
+
 ## Debug camera
 
 [src/game/debug_view.h](src/game/debug_view.h)
@@ -753,3 +774,9 @@ Record adjustments to tuning parameters and their rationale here.
   a quench of 185). The longest of 20 is still 26 s, an ember under a heap. Wood in the
   open does not catch while it rains: it would relight several times faster than this
   puts it out.
+- **2026-12-16 -- the game makes sounds** (the "Sound" section, new). Fifteen
+  synthesised placeholders and a bed of rain. Gains are the first guess: the fixture
+  recordings peak at 0.09 to 0.13 of full scale, and only a pile of landings reaches the
+  ceiling. A sound that repeats inside its gap is dropped unless it is louder than the
+  one before, which is what keeps the slab and not its crumbs the sound of a collapse:
+  15 landings in `feedback_test`'s collapse make 5 sounds, the heaviest among them.

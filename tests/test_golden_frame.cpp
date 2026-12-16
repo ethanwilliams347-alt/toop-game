@@ -654,6 +654,7 @@ int main(int argc, char* argv[]) {
     menu::key(ms, menu::Key::Prev, false, offered);   // Apply
     menu::key(ms, menu::Key::Prev, false, offered);   // the renderer
     menu::key(ms, menu::Key::Right, false, offered);  // SDL -> OpenGL
+    menu::key(ms, menu::Key::Prev, false, offered);   // the sound
     menu::key(ms, menu::Key::Prev, false, offered);   // the shake
     menu::key(ms, menu::Key::Prev, false, offered);   // VSync
     menu::key(ms, menu::Key::Prev, false, offered);   // the resolution
@@ -679,7 +680,7 @@ int main(int argc, char* argv[]) {
     // not a defect, but it is why the two numbers must always be reasoned about in
     // order: a moved OVERLAY_GOLDEN beside an unmoved GOLDEN is the only combination
     // that says the UI changed.
-    constexpr uint64_t OVERLAY_GOLDEN = 0x25567c05a172ba48ull;
+    constexpr uint64_t OVERLAY_GOLDEN = 0x92917ffa0f704b8aull;
     char odetail[128];
     std::snprintf(odetail, sizeof(odetail), "got 0x%016llx, expected 0x%016llx",
                   static_cast<unsigned long long>(with_overlay),
@@ -780,7 +781,7 @@ int main(int argc, char* argv[]) {
             const std::string shot = dump_path(dump_dir, "settings_3440x1440.bmp");
             const uint64_t wide_hash = wide.draw(wp, dump_dir ? shot.c_str() : nullptr);
 
-            constexpr uint64_t WIDE_OVERLAY_GOLDEN = 0x9122b3efc9c7a392ull;
+            constexpr uint64_t WIDE_OVERLAY_GOLDEN = 0xf06043424aeb4bd4ull;
             char wd[128];
             std::snprintf(wd, sizeof(wd), "got 0x%016llx, expected 0x%016llx",
                           static_cast<unsigned long long>(wide_hash),
@@ -836,10 +837,9 @@ int main(int argc, char* argv[]) {
             menu::key(hs, menu::Key::Next, false, hd_offered);
             menu::key(hs, menu::Key::Next, false, hd_offered);
             menu::key(hs, menu::Key::Right, false, hd_offered);  // vsync off
-            menu::key(hs, menu::Key::Next, false, hd_offered);
+            hs.cursor = static_cast<int>(menu::Row::Renderer);
             menu::key(hs, menu::Key::Right, false, hd_offered);  // OpenGL, on restart
-            menu::key(hs, menu::Key::Prev, false, hd_offered);
-            menu::key(hs, menu::Key::Prev, false, hd_offered);  // back on the resolution
+            hs.cursor = static_cast<int>(menu::Row::Resolution);
             hp.settings = menu::view(hs, hd_offered, RendererChoice::Sdl, 10);
             hd.draw(hp, dump_path(dump_dir, "settings_1920x1080_edit.bmp").c_str());
         }

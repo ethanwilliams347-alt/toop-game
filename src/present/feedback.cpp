@@ -61,8 +61,13 @@ float falloff(float distance) {
     return std::clamp((FELT_NOT_AT_ALL - distance) / (FELT_NOT_AT_ALL - FELT_WHOLE), 0.0f, 1.0f);
 }
 
+float heard_at(float distance) {
+    return std::clamp((HEARD_NOT_AT_ALL - distance) / (HEARD_NOT_AT_ALL - HEARD_WHOLE), 0.0f, 1.0f);
+}
+
 void Feedback::step(const Run& run, float x, float y) {
     fly(run.grid);
+    heard_used_ = 0;
     trauma_ = std::max(0.0f, trauma_ - TRAUMA_DECAY);
     if (trauma_ == 0.0f) began_ = run.grid.steps();
 
@@ -72,8 +77,10 @@ void Feedback::step(const Run& run, float x, float y) {
         const float s = strength(r, e.a) * falloff(std::hypot(static_cast<float>(e.x) - x,
                                                               static_cast<float>(e.y) - y));
         trauma_ = std::min(1.0f, trauma_ + r.shake * s);
+        hear(run.grid.steps(), e, index, r, x, y);
         burst(run.grid, e, index++, r, s);
     }
+    hold_back_repeats(run.grid.steps());
 
     was_ = now_;
     const uint64_t step = run.grid.steps() - began_;
@@ -85,6 +92,49 @@ void Feedback::step(const Run& run, float x, float y) {
 
 Feedback::Offset Feedback::shake(float alpha) const {
     return {was_.x + (now_.x - was_.x) * alpha, was_.y + (now_.y - was_.y) * alpha};
+}
+
+void Feedback::hear(uint64_t step, const Event& e, int event, const Reaction& r, float x, float y) {
+    const float worth = strength(r, e.a);
+    const float dx = static_cast<float>(e.x) - x;
+    audio::Play p;
+    p.sound = r.sound;
+    // From 0.3 up: what is worth a sound at all has to be one that can be heard.
+    p.gain = worth > 0.0f
+                 ? (0.3f + 0.7f * worth) * heard_at(std::hypot(dx, static_cast<float>(e.y) - y))
+                 : 0.0f;
+    if (p.sound == audio::Sound::None || p.gain <= 0.0f) return;
+
+    // Never right over to one side, which in headphones is a sound inside one ear.
+    p.pan = 0.7f * std::clamp(dx / 160.0f, -1.0f, 1.0f);
+    // Heavier is lower, and no two are quite the same.
+    const auto index = static_cast<uint64_t>(event);
+    const float weight = r.floor > 0.0f ? 1.2f - 0.4f * worth : 1.0f;
+    p.pitch = weight * (0.94f + 0.12f * noise(step, index, 8));
+    p.seed = 1 + static_cast<uint32_t>(noise(step, index, 9) * static_cast<float>(1u << 24));
+
+    for (int i = 0; i < heard_used_; ++i) {
+        audio::Play& same = heard_[static_cast<size_t>(i)];
+        if (same.sound != p.sound) continue;
+        if (p.gain > same.gain) same = p;
+        return;
+    }
+    heard_[static_cast<size_t>(heard_used_++)] = p;
+}
+
+// A sound waits out its recipe's gap before it starts again, unless this one is louder
+// than the one it is waiting on: the crumbs of a collapse often land a step or two
+// before the slab, and must not be what it sounds like.
+void Feedback::hold_back_repeats(uint64_t step) {
+    int kept = 0;
+    for (int i = 0; i < heard_used_; ++i) {
+        const audio::Play p = heard_[static_cast<size_t>(i)];
+        Told& told = told_[static_cast<size_t>(p.sound)];
+        if (step < told.until && p.gain <= told.gain) continue;
+        told = {step + static_cast<uint64_t>(audio::recipe_of(p.sound).gap), p.gain};
+        heard_[static_cast<size_t>(kept++)] = p;
+    }
+    heard_used_ = kept;
 }
 
 void Feedback::fly(const Grid& grid) {

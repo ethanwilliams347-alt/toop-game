@@ -5,6 +5,7 @@
 //   game/level.h        putting a world together for a scene (headless; level_test)
 //   shell/world_view.h  drawing the world and the HUD, from a const Session
 //   present/present.h   what the frame shows, from a const Run (present_test)
+//   shell/audio_out.h   the audio device; what it plays is audio/mixer.h (audio_test)
 //   shell/shell.h       render targets, display modes, textures from assets
 //   render/frame.h      the world layers, in order (golden_frame_test)
 //
@@ -36,6 +37,7 @@
 #include "gpu/gl_canvas.h"
 #include "scene/level_files.h"
 #include "scene/scene_list.h"
+#include "shell/audio_out.h"
 #include "shell/shell.h"
 #include "shell/world_view.h"
 #include "ui/hotbar.h"
@@ -183,6 +185,11 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         return 1;
     }
+
+    // After the window, so that a driver slow to open is not a wait with nothing on
+    // screen.
+    shell::AudioOut audio_out;
+    audio_out.open();
 
     // With the desktop's size beside it, in pixels, because which sizes fit is
     // decided against that number and a DPI-unaware build would see a smaller one.
@@ -414,6 +421,7 @@ int main(int argc, char* argv[]) {
     auto reset_presentation = [&](bool new_scene) {
         view.reset_player();
         view.reset_feedback();
+        audio_out.clear();
         frame_pacer.accumulator = 0.0;
         if (new_scene && debug.free_camera) debug.attach_camera();
     };
@@ -840,6 +848,7 @@ int main(int argc, char* argv[]) {
         auto take_step = [&]() {
             const Session::StepReport did = session.step(input);
             view.after_step(session, !debug.free_camera);
+            audio_out.play(view.heard());
             if (did.recording_stopped)
                 std::fprintf(stderr,
                              "Session recording stopped at %d steps (half an hour); "
@@ -866,10 +875,17 @@ int main(int argc, char* argv[]) {
         const float time_s = static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
         // Asked again and not reused from above: the steps just taken may have ended
         // the run.
-        view.set_shake(pacer::world_advances(screen == Screen::Settings,
-                                             run.outcome() != Run::Outcome::Playing, debug.paused)
-                           ? shake_share(in_effect.shake)
-                           : 0.0f);
+        const bool advancing = pacer::world_advances(
+            screen == Screen::Settings, run.outcome() != Run::Outcome::Playing, debug.paused);
+        view.set_shake(advancing ? shake_share(in_effect.shake) : 0.0f);
+        // Silent behind another window: the world goes on there, and a game nobody is
+        // looking at should not be heard either.
+        const bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        audio_out.set_master(focused ? sound_share(in_effect.sound) : 0.0f);
+        // What has been started rings out over a pause or the end of a run. Rain that
+        // hangs still in the air does not go on falling on the ear.
+        const int rain = advancing ? run.grid.environment().rain_percent : 0;
+        audio_out.set_bed(audio::Bed::Rain, static_cast<float>(rain) / 100.0f);
         view.draw_world(session, alpha, time_s, !debug.free_camera);
 
         // Everything over the world is UI: the facts this loop holds, for the view to
@@ -917,6 +933,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    audio_out.close();
     view_owner.reset();
     shell::close_display(display);
     SDL_Quit();

@@ -217,6 +217,15 @@ add_library(slop_present OBJECT ${PRESENT_SOURCES})
 target_include_directories(slop_present PUBLIC src)
 target_link_libraries(slop_present PUBLIC SDL2-static)
 
+# The mixer: sounds in, samples out. Nothing else, not the engine and not SDL, so
+# audio_test checks it on buffers with no device. What only names a sound
+# (present/feedback.h) includes audio/sound.h, which needs no link.
+set(AUDIO_SOURCES
+    src/audio/mixer.cpp
+)
+add_library(slop_audio OBJECT ${AUDIO_SOURCES})
+target_include_directories(slop_audio PUBLIC src)
+
 # The OpenGL backend of gfx::Canvas (src/gpu/): a 3.3 core context on an SDL
 # window, a hand-written loader (gpu/gl_funcs.inl, filled through
 # SDL_GL_GetProcAddress, so there is no GLAD/GLEW and no opengl32.lib on any link
@@ -240,10 +249,11 @@ target_include_directories(slop_gpu PUBLIC src)
 target_link_libraries(slop_gpu PUBLIC SDL2-static)
 
 # The SDL shell: opening a display, render targets, textures from asset files,
-# the cell upload. A library now that a headless tool draws with it as well as the
+# the cell upload, the audio device. A library now that a headless tool draws with it as well as the
 # game; everything here calls SDL, and the decisions around it that need none are
 # in game/display.h and the suites behind it.
 set(SHELL_SOURCES
+    src/shell/audio_out.cpp
     src/shell/shell.cpp
     src/shell/world_view.cpp
 )
@@ -258,13 +268,13 @@ target_link_libraries(slop_shell PUBLIC SDL2-static)
 #
 # MSBuild also builds several projects at once -- Directory.Build.rsp in the
 # repo root passes it -m, as `cmake --build --parallel` would -- and the two
-# multiply. Here the product is bounded by the libraries' 30
+# multiply. Here the product is bounded by the libraries' 32
 # files, a few seconds of a couple of compiles per hardware thread; /MP over
 # the old per-target source lists would have been 20 projects of 10 to 26
 # files each. /MP implies /FS, so the ASan build's /Zi PDBs are safe.
 if(MSVC)
     foreach(_lib slop_engine slop_render slop_backdrop slop_scene_props slop_frame slop_present
-                 slop_gpu slop_shell)
+                 slop_audio slop_gpu slop_shell)
         target_compile_options(${_lib} PRIVATE /MP)
     endforeach()
 endif()
@@ -279,7 +289,8 @@ target_include_directories(SlopPhysics PRIVATE src)
 # that has it (this, golden_frame_test, gl_frame_test, present_test,
 # preview_bodies, preview_backdrop).
 target_link_libraries(SlopPhysics PRIVATE slop_engine slop_render slop_backdrop slop_scene_props
-                      slop_frame slop_present slop_gpu slop_shell SDL2main SDL2-static)
+                      slop_frame slop_present slop_audio slop_gpu slop_shell SDL2main
+                      SDL2-static)
 
 # The game loads assets/ from beside its own executable unless --root= names
 # another folder (shell::enter_game_folder), so they have to sit there. Copied post-build rather than
@@ -509,7 +520,14 @@ if(BUILD_TESTING)
     target_link_libraries(present_test PRIVATE slop_engine slop_present SDL2-static)
     add_test(NAME present_test COMMAND present_test)
 
-    # The shake and the dust: how hard, how long, and that both end.
+    # The mixer, on buffers: that every sound is heard and ends, that no pile of them
+    # passes the ceiling, and that silence is exactly silent.
+    add_executable(audio_test tests/test_audio.cpp)
+    target_include_directories(audio_test PRIVATE src tests)
+    target_link_libraries(audio_test PRIVATE slop_audio)
+    add_test(NAME audio_test COMMAND audio_test)
+
+    # The shake, the dust and the sounds asked for: how hard, how long, and that all end.
     add_executable(feedback_test tests/test_feedback.cpp)
     target_include_directories(feedback_test PRIVATE src tests)
     target_link_libraries(feedback_test PRIVATE slop_engine slop_present SDL2-static)
@@ -680,8 +698,15 @@ if(BUILD_TESTING)
     add_executable(replay_shot tests/replay_shot.cpp)
     target_include_directories(replay_shot PRIVATE src tests)
     target_link_libraries(replay_shot PRIVATE slop_engine slop_render slop_backdrop
-                          slop_scene_props slop_frame slop_present slop_gpu slop_shell
-                          SDL2-static)
+                          slop_scene_props slop_frame slop_present slop_audio slop_gpu
+                          slop_shell SDL2-static)
+
+    # A scene or a session log as a WAV, through the game's own table and mixer.
+    # Asserts nothing. Links SDL2-static for slop_present's include path alone.
+    add_executable(sound_probe tests/sound_probe.cpp)
+    target_include_directories(sound_probe PRIVATE src tests)
+    target_link_libraries(sound_probe PRIVATE slop_engine slop_scene_props slop_present
+                          slop_audio SDL2-static)
 
     # Burn timing and burn shape, in numbers. Not an add_test() for the same
     # reason preview_light is not: what it reports is a matter of taste, and a

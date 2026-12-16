@@ -1,9 +1,10 @@
-// The shake and the dust (present/feedback.h): that small things are not felt,
-// large ones are, and everything is over soon.
+// The shake, the dust and the sounds (present/feedback.h): that small things are not
+// felt, large ones are, and everything is over soon.
 //
 //     feedback_test trace     prints the shake of each scene, step by step, in
 //                             pixels at scale 8
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -26,7 +27,24 @@ struct Felt {
     int most_specks = 0;
     bool over = false;  // exactly still and exactly clear at the end
     std::vector<float> path;
+    std::vector<audio::Play> heard;
 };
+
+bool same_plays(const std::vector<audio::Play>& a, const std::vector<audio::Play>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                      [](const audio::Play& p, const audio::Play& q) {
+                          return p.sound == q.sound && p.gain == q.gain && p.pan == q.pan &&
+                                 p.pitch == q.pitch && p.seed == q.seed;
+                      });
+}
+
+// The loudest `sound` gets, 0 if it is never heard.
+float loudest(const std::vector<audio::Play>& heard, audio::Sound sound) {
+    float most = 0.0f;
+    for (const audio::Play& p : heard)
+        if (p.sound == sound) most = std::max(most, p.gain);
+    return most;
+}
 
 // Felt from (x, y), by default the middle of where it happens.
 Felt feel(const char* name, Run& run, int steps, float x = 160.0f, float y = 180.0f) {
@@ -42,6 +60,7 @@ Felt feel(const char* name, Run& run, int steps, float x = 160.0f, float y = 180
         out.most_specks = std::max(out.most_specks, f.specks());
         out.path.push_back(o.x);
         out.path.push_back(o.y);
+        out.heard.insert(out.heard.end(), f.heard().begin(), f.heard().end());
         if (tracing && far > 0.0f)
             std::printf("  %-9s step %3d  trauma %.2f  %+6.2f %+6.2f px  specks %d\n", name, i,
                         static_cast<double>(f.trauma()), static_cast<double>(o.x * SCALE),
@@ -63,6 +82,8 @@ void the_table() {
     check("...and the heaviest is capped", present::strength(land, 10000000) == 1.0f);
     check("...with more for more between",
           present::strength(land, 2000) < present::strength(land, 20000));
+    check("...and is heard further off than it is felt",
+          present::heard_at(250.0f) > 0.0f && present::heard_at(400.0f) == 0.0f);
     const present::Reaction& hurt = present::reaction_to(Kind::PlayerHurt);
     check("a burn does not shake the view", present::strength(hurt, Player::BURN_DAMAGE) == 0.0f);
     check("what is near is felt whole", present::falloff(10.0f) == 1.0f);
@@ -116,6 +137,59 @@ int main(int argc, char** argv) {
     check("from far enough away it is nothing", away.furthest == 0.0f && away.most_specks == 0);
 
     {
+        using audio::Sound;
+        check("a slab is heard to land", loudest(slab.heard, Sound::Land) > 0.5f);
+        check("...louder than a crate",
+              loudest(slab.heard, Sound::Land) > loudest(crate.heard, Sound::Land));
+        check("the same world makes the same sounds", same_plays(again.heard, slab.heard));
+        const Felt out_of_view = feel("slab, 250", *note_scenes::slab(), 300, 400.0f, 180.0f);
+        check("a landing out of sight is still heard, if not felt",
+              out_of_view.furthest == 0.0f && loudest(out_of_view.heard, Sound::Land) > 0.0f);
+        check("...from its own side",
+              !out_of_view.heard.empty() &&
+                  std::all_of(out_of_view.heard.begin(), out_of_view.heard.end(),
+                              [](const audio::Play& p) { return p.pan < 0.0f; }));
+        check("...and from far enough away is silent", away.heard.empty());
+    }
+    {
+        // However many land, the heaviest is heard, and no more often than its gap
+        // unless each is louder than the last.
+        const auto run = note_scenes::collapse();
+        Feedback f;
+        float worst = 0.0f, heard = 0.0f, last_gain = 0.0f;
+        int lands = 0, events = 0, last = -1000;
+        bool spaced = true, once = true;
+        for (int i = 0; i < 600; ++i) {
+            run->step(Input{});
+            f.step(*run, 160.0f, 180.0f);
+            for (const Event& e : run->events()) {
+                if (e.kind != Event::Kind::PieceLanded) continue;
+                ++events;
+                const float s = present::strength(present::reaction_to(e.kind), e.a);
+                if (s <= 0.0f) continue;
+                worst = std::max(worst, (0.3f + 0.7f * s) * present::heard_at(std::hypot(
+                                                                static_cast<float>(e.x) - 160.0f,
+                                                                static_cast<float>(e.y) - 180.0f)));
+            }
+            int here = 0;
+            for (const audio::Play& p : f.heard()) {
+                if (p.sound != audio::Sound::Land) continue;
+                ++here;
+                ++lands;
+                spaced &= i - last >= audio::recipe_of(p.sound).gap || p.gain > last_gain;
+                last = i;
+                last_gain = p.gain;
+                heard = std::max(heard, p.gain);
+            }
+            once &= here <= 1;
+        }
+        check("the heaviest landing of a collapse is the one heard", heard > 0.0f && heard == worst,
+              std::to_string(heard) + " of " + std::to_string(worst));
+        check("...once a step at most, and spaced out", once && spaced,
+              std::to_string(lands) + " sounds for " + std::to_string(events) + " landings");
+    }
+
+    {
         // Dust is the colour of what it came off, and starts outside it.
         const auto run = note_scenes::slab();
         Feedback f;
@@ -149,8 +223,8 @@ int main(int argc, char** argv) {
         }
         check("a world being watched is the same world", same);
         f.reset();
-        check("reset leaves nothing over",
-              f.trauma() == 0.0f && f.specks() == 0 && f.shake(0.0f).y == 0.0f);
+        check("reset leaves nothing over", f.trauma() == 0.0f && f.specks() == 0 &&
+                                               f.shake(0.0f).y == 0.0f && f.heard().empty());
     }
     return report();
 }

@@ -31,18 +31,19 @@ engine is unified, and nothing in it depends on the story.
 
 ## Where things stand
 
-- Release build clean, 31/31 tests pass, and the same 31 under ASan (2026-12-15).
-- Stages 0 and 1 and items 4, 8 and 9 are on `main`. Shake, dust and the falling-piece look
-  are waiting on a playtest ([PLAYTEST.md](PLAYTEST.md), local).
-- `grid_bench --focus` baseline from before the first session, placement on, 5 reps. Nothing
-  since has moved a row beyond its code-layout band:
+- Release build clean, 32/32 tests pass (2026-12-16).
+- Stages 0 and 1 and items 4, 5, 6, 8, 9, 10, 12 and 13 are on `main`. Everything judged by
+  feel since item 4 is waiting on a playtest ([PLAYTEST.md](PLAYTEST.md), local).
+- `grid_bench --focus` after item 13, placement on, 5 reps. Rain cost `cascading` about 4.5%
+  (17.5 to 18.3) in a dry world too, and held in three code layouts; nothing else since the
+  first session has moved a row beyond its code-layout band:
 
 | Row | Median | Spread |
 |---|---|---|
-| churning | 23.53 ms/step | 0.2% |
-| cascading | 17.55 ms/step | 0.5% |
-| light/fire | 4.92 ms/frame | 5.0% |
-| light/dark | 0.58 ms/frame | 2.0% |
+| churning | 24.74 ms/step | 0.6% |
+| cascading | 18.35 ms/step | 0.6% |
+| light/fire | 4.76 ms/frame | 6.4% |
+| light/dark | 0.64 ms/frame | 2.2% |
 
 Those rows use a 1920x1080-cell world. Real scenes are far smaller. With sand and water
 pouring across the whole world, a step costs about **1.1 ms** at `bg_tarn`'s size and
@@ -57,7 +58,7 @@ first session; the plan below says what has been fixed:
 |---|---|
 | **Bug.** A grain or water cell that slept an exact multiple of 256 steps hangs in mid-air when its support is dug out. Reproduced at 256, 512, 768 and 1024, for both sand and water; every other length from 1 to 1100 falls. The comment calling this harmless is wrong. | `frame_tag` in `src/physics/grid.h`; `Grid::step_cell` |
 | **Nothing reads the event log.** All 12 kinds are written each step; the only readers are tests. No world events exist (collapse, splash, ignition). | `src/game/events.h`, `src/game/run.cpp` |
-| There is no audio at all. | `SDL_Init` in `src/main.cpp` |
+| There is no audio at all. Fixed by item 10. | `SDL_Init` in `src/main.cpp` |
 | Loose pieces lose their material look: drawn as plain sprites, no tile, tint or rim. | `draw_bodies` in `src/render/frame.cpp`; `assets/shaders/sprite.frag` |
 | Lamps shine through walls. Lamp light is distance only; sun and fire do respect walls. | light loop in `assets/shaders/resolve.frag` |
 | The game opens on `empty`, the one scene without the lit renderer. | `assets/scenes.txt` |
@@ -114,11 +115,13 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 ### Stage 3 -- One set of consequences
 8. **World events.** Done. Collapse, landing, splash, ignition, dousing. Merged per chunk and
    capped, output only.
-9. **Feedback table.** Done for shake and particles; sound and hold are each a column to
+9. **Feedback table.** Done for shake, particles and sound; a hold is a column to
    add. `src/present/feedback.*`: one row per event. Shake moves a drawing copy of the camera, never the one
    the cursor aims with.
-10. **Audio foundation.** SDL2's own audio device, a pure mixer tested on buffers,
-    synthesised placeholder sounds. A missing device means silence, not an error.
+10. **Audio foundation.** Done. `src/audio/` is a pure mixer tested on buffers, with a table
+    of synthesised placeholder sounds and a bed of rain; `src/shell/audio_out.*` is SDL2's
+    own device, and a missing one means silence, not an error. A bed for fire waits for a
+    cheap count of what is burning.
 11. **Shared verbs.** One `Hit`, one knock, one heat rule, one `Target` for player,
     enemy and arrow. Arrows then catch fire from flames without special code.
 
@@ -157,9 +160,11 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 - **Cap:** at most 5 PRs, then stop with a report of what changed, what is untested and
   what is blocked.
 - **First session:** done. Items 1, 2, 3, 4 and 8+9.
-- **Second session, proposed:** 5 (one look table), 6 (visible heat), 12 (the environment
-  record), 13 (rain that matters), 10 (audio foundation). After those, every clause of the
-  proof scene except the lamp's shadow (15) works.
+- **Second session:** done. Items 5 (one look table), 6 (visible heat), 12 (the environment
+  record), 13 (rain that matters) and 10 (audio foundation).
+- **Third session, proposed:** 15 (light that respects the world), which is the proof scene's
+  last missing clause, then the recording of that scene itself, 11 (shared verbs), 14 (wind)
+  and 7 (lifetimes as table columns).
 - **Parallelism:** agents design, read and review in parallel; one writer at a time,
   because there is one checkout and one `build/`. Subagents: opus, low effort.
 - **Gates for every PR:** the rules in CLAUDE.md, plus `replay_test` once it exists. A
@@ -177,11 +182,11 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 |---|---|
 | May a session merge to `main` once its gates pass? | **Yes** (answered 2026-12-15). |
 | Should weather change play (rain kills fire), or stay scenery? | **It changes play** (answered 2026-12-15). |
-| Placeholder synthesised sounds? | Yes, easy to turn off. |
+| Placeholder synthesised sounds? | Yes, easy to turn off. In, with a `SOUND` setting. |
 | Should enemies appear in levels again? | Stay off until item 18. |
 | Softer falling-block damage since the throw cap (stone 41 -> 17)? | Keep it. |
 
 ## To start
 
-> Read ROADMAP.md and check it against git. Run the second session: at most 5 PRs, stop
+> Read ROADMAP.md and check it against git. Run the third session: at most 5 PRs, stop
 > with a report. Use subagents.

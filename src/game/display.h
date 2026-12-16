@@ -198,6 +198,26 @@ inline bool parse_shake(const char* value, Shake& out) {
     return false;
 }
 
+// How loud the game is. Three steps for the shake's reason; anything finer is the
+// volume control Windows already gives every program.
+enum class Sound { Off, Low, Full };
+
+inline constexpr const char* SOUND_NAMES[] = {"off", "low", "full"};
+inline constexpr int SOUND_COUNT = 3;
+
+constexpr float sound_share(Sound s) {
+    return s == Sound::Full ? 1.0f : (s == Sound::Low ? 0.4f : 0.0f);
+}
+
+inline bool parse_sound(const char* value, Sound& out) {
+    for (int i = 0; i < SOUND_COUNT; ++i) {
+        if (!display_detail::value_is(value, SOUND_NAMES[i])) continue;
+        out = static_cast<Sound>(i);
+        return true;
+    }
+    return false;
+}
+
 // Everything settings.txt holds, and everything the settings menu changes.
 //
 // `size` is the window's size in the mode it goes with: the windowed size, the
@@ -211,6 +231,7 @@ struct DisplaySettings {
     bool vsync = true;
     RendererChoice renderer = RendererChoice::Gl;
     Shake shake = Shake::Full;
+    Sound sound = Sound::Full;
 
     bool operator==(const DisplaySettings&) const = default;
 };
@@ -226,6 +247,7 @@ struct DisplaySettings {
 //   vsync=on|off
 //   renderer=sdl|gl
 //   shake=off|low|full
+//   sound=off|low|full
 //
 // A file from before display= and vsync= existed holds resolution= alone (and
 // perhaps renderer=), and loads as the windowed size it always meant.
@@ -254,6 +276,8 @@ inline DisplaySettings load_settings(const char* path = SETTINGS_PATH) {
             parse_renderer_choice(line + 9, s.renderer);
         } else if (std::strncmp(line, "shake=", 6) == 0) {
             parse_shake(line + 6, s.shake);
+        } else if (std::strncmp(line, "sound=", 6) == 0) {
+            parse_sound(line + 6, s.sound);
         }
     }
     std::fclose(f);
@@ -265,7 +289,7 @@ inline DisplaySettings load_settings(const char* path = SETTINGS_PATH) {
 // not, because the player's only evidence either way is what happens on the
 // next launch.
 //
-// Every line already in the file that is not one of these five keys is kept,
+// Every line already in the file that is not one of these six keys is kept,
 // in order, so a key some later feature adds by hand survives a trip through
 // the menu. Comment and blank lines are dropped and the header rewritten.
 inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_PATH) {
@@ -277,7 +301,7 @@ inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_
             if (std::strncmp(line, "display=", 8) == 0 ||
                 std::strncmp(line, "resolution=", 11) == 0 ||
                 std::strncmp(line, "vsync=", 6) == 0 || std::strncmp(line, "renderer=", 9) == 0 ||
-                std::strncmp(line, "shake=", 6) == 0)
+                std::strncmp(line, "shake=", 6) == 0 || std::strncmp(line, "sound=", 6) == 0)
                 continue;
             keep.emplace_back(line);
             if (keep.back().back() != '\n') keep.back() += '\n';
@@ -293,6 +317,7 @@ inline bool save_settings(const DisplaySettings& s, const char* path = SETTINGS_
     std::fprintf(f, "vsync=%s\n", s.vsync ? "on" : "off");
     std::fprintf(f, "renderer=%s\n", s.renderer == RendererChoice::Gl ? "gl" : "sdl");
     std::fprintf(f, "shake=%s\n", SHAKE_NAMES[static_cast<int>(s.shake)]);
+    std::fprintf(f, "sound=%s\n", SOUND_NAMES[static_cast<int>(s.sound)]);
     for (const std::string& l : keep) std::fputs(l.c_str(), f);
     return std::fclose(f) == 0;
 }
