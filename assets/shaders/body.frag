@@ -69,11 +69,17 @@ void main() {
     uvec4 c = texelFetch(u_pack, p, 0);
     int ti = int(min(c.r, 15u));
     vec3 rgb = colour.rgb * u_tint[ti];
+    float crack = crack_of(ti, 0.0);
     if (u_tile_mean[ti] >= 0.0) {
         float t = tile(c.r, u_home + p - u_src);
+        crack = crack_of(ti, t);
         if (u_settle > 0.0) {
             ivec2 world = u_origin + ivec2(floor((v_pos - u_grid.xy) / u_grid.zw));
-            t = mix(t, tile(c.r, world), u_settle);
+            float rest = tile(c.r, world);
+            // Each tile's cracks, then the fade: the cracks of the faded tile
+            // would go out and come back all at once as it crossed the threshold.
+            crack = mix(crack, crack_of(ti, rest), u_settle);
+            t = mix(t, rest, u_settle);
         }
         rgb *= tile_gain(ti, t);
     }
@@ -87,6 +93,7 @@ void main() {
         rgb *= rim_gain(ti, r);
     }
     o_color = vec4(clamp(rgb, 0.0, 1.0), colour.a);
-    o_emissive = vec4(to_linear(colour.rgb) * u_emissive[ti], colour.a);
+    o_emissive =
+        vec4(to_linear(colour.rgb) * u_emissive[ti] + heat_glow(ti, c.a, crack), colour.a);
     o_receive = vec4(1.0, 0.0, 0.0, colour.a);
 }

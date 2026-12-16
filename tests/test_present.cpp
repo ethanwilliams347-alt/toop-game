@@ -230,6 +230,53 @@ void test_body_pack() {
     check("body: and then it is cells", g.tipping_count() == 0);
 }
 
+// And the heat in it is the piece's own, cell by cell: what body.frag glows by.
+// Charcoal, because it heats itself; the slab above is at ambient throughout.
+void test_hot_body_pack() {
+    const auto run_owner = std::make_unique<Run>(160, 120, 3);
+    Run& run = *run_owner;
+    Grid& g = run.grid;
+    build_floor(g, 100);
+    run.player = Player(10, 100 - Player::HEIGHT);
+    constexpr int X = 80, Y = 60, W = 24, H = 6;
+    for (int y = Y; y < Y + H; ++y)
+        for (int x = X; x < X + W; ++x) g.set_element(x, y, ElementType::Charred);
+
+    std::vector<uint32_t> atlas, pack;
+    std::vector<frame::BodySprite> sprites;
+    std::vector<frame::HiddenCell> hidden;
+    size_t cells = 0;
+    bool same = true;
+    uint32_t coldest = 255, hottest = 0;
+    for (int s = 0; s < 30; ++s) {
+        run.step(Input{});
+        present::paint_bodies(run, 0.5f, atlas, sprites, hidden, &pack);
+        if (sprites.empty()) continue;
+        const std::vector<Grid::BodyCell>& shape = g.body_shape(0);
+        const std::vector<int>& at = g.body_cells(0);
+        int x0 = shape[0].x, y0 = shape[0].y;
+        for (const Grid::BodyCell& c : shape) {
+            x0 = std::min<int>(x0, c.x);
+            y0 = std::min<int>(y0, c.y);
+        }
+        for (size_t k = 0; k < shape.size(); ++k) {
+            const Element& e = g.get_element(at[k] % g.get_width(), at[k] / g.get_width());
+            const uint32_t heat = pack[static_cast<size_t>(sprites[0].src.y + shape[k].y - y0) *
+                                           present::BODY_ATLAS_W +
+                                       static_cast<size_t>(sprites[0].src.x + shape[k].x - x0)] >>
+                                  24;
+            same &= heat == e.temperature;
+            coldest = std::min(coldest, heat);
+            hottest = std::max(hottest, heat);
+            ++cells;
+        }
+    }
+    check("hot body: every texel has its cell's temperature", cells > 0 && same,
+          std::to_string(cells) + " texels");
+    check("hot body: and they are hot, and differ", hottest > 150u && coldest < hottest,
+          std::to_string(coldest) + " to " + std::to_string(hottest));
+}
+
 void test_spray_tint() {
     std::vector<frame::SprayDrop> drops{{1.0f, 2.0f, 0x80C86432u, ElementType::Water},
                                         {1.0f, 2.0f, 0x80C86432u, ElementType::Oil}};
@@ -249,6 +296,7 @@ void test_spray_tint() {
 
 int main() {
     test_body_pack();
+    test_hot_body_pack();
     test_spray_tint();
     test_lure_lights();
     test_drawn_is_hit();

@@ -25,32 +25,69 @@ enum class Shade : uint8_t {
     Flame = 6,   // its own colour, which no mood's look touches
 };
 
+// The light a material gives off for being hot, added to its lit colour by
+// assets/shaders/material.glsl, so a cell and a cell of a loose piece glow alike.
+// Drawing only: what the heat does to the world is MATERIALS and REACTIONS, and
+// what it lights is LightField, which asks for temperature and not for this.
+struct Heat {
+    // Linear colour at full heat. Dim enough that on its own it is under what the
+    // shipped moods bloom, so an ember keeps to its cell and a crack stays a line.
+    float glow[3] = {0.0f, 0.0f, 0.0f};
+    // Dark up to `from` degrees, full at `full`, eased between.
+    float from = 0.0f;
+    float full = 1.0f;
+    // The share of the glow that shows on the face of the material, off the cracks
+    // of its tile. 1 glows evenly.
+    float skin = 0.0f;
+};
+
 struct Row {
     Shade shade;
     // How much of its own colour a cell gives off under the multiply model. A
-    // flame is the one cell whose colour is light; everything else that glows
-    // does so through the propagated field.
+    // flame is the one cell whose colour is light; what else glows does so by its
+    // temperature (heat, below).
     float emissive;
     // Its flat colour in the material view (F10), 0..1.
     float view[3];
+    Heat heat = {};
 };
 
 // Indexed by ElementType. Keep rows in the same order as the enum.
+//
+// Wood's range is set by how it burns, measured on planks and blocks: a cell
+// climbs from 50 degrees to catching (110 to 150) in about 10 steps, so a curve
+// that starts near the ignition point is a flicker one cell deep. From 60 the red
+// is a band several cells deep that runs ahead of the flame. It starts no lower
+// because a puff of flame that fails to light a beam leaves it in the 60s, and
+// steam leaves it far colder, and neither should show.
+//
+// Charcoal holds itself at 200 and sits near 240 inside a fire. The range spans
+// both, so embers with air beside them are duller than the heart.
 // clang-format off
 inline constexpr Row ROWS[] = {
     {Shade::Air,    0.0f, {0.0f,  0.0f,  0.0f}},   // Empty
     {Shade::Powder, 0.0f, {0.85f, 0.75f, 0.3f}},   // Sand
     {Shade::Clear,  0.0f, {0.15f, 0.4f,  0.9f}},   // Water
     {Shade::Solid,  0.0f, {0.45f, 0.45f, 0.5f}},   // Wall
-    {Shade::Solid,  0.0f, {0.55f, 0.35f, 0.15f}},  // Wood
+    {Shade::Solid,  0.0f, {0.55f, 0.35f, 0.15f},
+     {{0.24f, 0.014f, 0.002f}, 60.0f, 130.0f, 1.0f}},  // Wood
     {Shade::Film,   0.0f, {0.25f, 0.1f,  0.3f}},   // Oil
     {Shade::Vapour, 0.0f, {0.8f,  0.8f,  0.85f}},  // Steam
     {Shade::Flame,  1.0f, {1.0f,  0.45f, 0.05f}},  // Fire
-    {Shade::Solid,  0.0f, {0.15f, 0.12f, 0.1f}},   // Charred
+    {Shade::Solid,  0.0f, {0.15f, 0.12f, 0.1f},
+     {{0.60f, 0.075f, 0.007f}, 150.0f, 245.0f, 0.02f}},  // Charred
 };
 // clang-format on
 static_assert(sizeof(ROWS) / sizeof(ROWS[0]) == static_cast<size_t>(ElementType::Count),
               "ROWS needs exactly one entry per ElementType");
+
+static_assert(
+    [] {
+        for (const Row& r : ROWS)
+            if (!(r.heat.from < r.heat.full)) return false;
+        return true;
+    }(),
+    "a glow must start below the temperature it is full at: the shaders divide by the gap");
 
 inline constexpr const Row& row(ElementType t) { return ROWS[static_cast<size_t>(t)]; }
 

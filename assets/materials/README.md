@@ -85,7 +85,8 @@ rest, such as `spec` on a solid or `reflect` on oil.
 - **Texture:** `wood`: horizontal planks 8 cells tall with seams, one staggered
   butt joint each, wandering grain lines, a knot in about half the planks and a
   lit top edge on each plank.
-- **Translucency / emissive:** opaque, none.
+- **Translucency / emissive:** opaque; a dull red over all of it as it nears
+  catching (from 60 degrees), none when cool.
 - **Rim:** 0.4, warm.
 - **Light:** diffuse, low spec (0.05; 0.2 wet). Warm albedo, so under sodium it
   glows and under the moon it nearly vanishes -- that is correct.
@@ -94,7 +95,8 @@ rest, such as `spec` on a solid or `reflect` on oil.
 - **Texture:** `charred`: alligator crazing, domed scales split by cracks. Every
   crack texel is the tile's flat minimum, so `tile < 0.35` is a clean crack
   mask.
-- **Emissive:** the crack mask glows ember `#FF6A1E`, pulsing slowly with a
+- **Emissive:** the crack mask glows a dim ember, redder than `#FF6A1E`, by how hot
+  the cell is (`src/render/material_look.h`). Not done: pulsing slowly with a
   per-cell phase. Charred is the one static material that is a light source
   (it holds itself at 200 degrees), so the ember glow feeds the light pass too.
 - **Rim:** 0.2 -- charcoal is matte; most of its edge light is its own glow.

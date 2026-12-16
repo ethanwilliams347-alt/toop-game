@@ -51,6 +51,10 @@ struct LightConstants {
     float shade[MAX_TYPES] = {};
     float stops_rain[MAX_TYPES] = {};
     float view[MAX_TYPES][3] = {};
+    // How a type glows when hot (material_look::Heat): the linear colour, and the
+    // curve as {from, 1 / (full - from), skin}. All zero is no glow.
+    float glow[MAX_TYPES][3] = {};
+    float glow_curve[MAX_TYPES][3] = {};
 };
 
 inline constexpr size_t MAX_POINT_LIGHTS = 64;  // mood::MAX_LIGHTS (mood.cpp asserts it)

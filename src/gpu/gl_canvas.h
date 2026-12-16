@@ -190,6 +190,7 @@ private:
     bool build_program(const char* vert, const char* frag, unsigned& out, std::string& log) const;
     bool build_programs(unsigned& sprite, unsigned& cells, unsigned& body, std::string& log) const;
     void bind_cell_uniforms();
+    void send_glow(unsigned program) const;
     void send_material_look(unsigned program) const;
     void apply_draw_buffers();
     bool resize_target(int w, int h);

@@ -213,6 +213,7 @@ void GlCanvas::bind_cell_uniforms() {
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_tiles"), 2);
     gl::Uniform1i(gl::GetUniformLocation(cells_program_, "u_behind"), 3);
     cu_look_ = gl::GetUniformLocation(cells_program_, "u_look");
+    send_glow(cells_program_);
 
     gl::UseProgram(body_program_);
     const auto loc = [&](const char* n) { return gl::GetUniformLocation(body_program_, n); };
@@ -220,6 +221,7 @@ void GlCanvas::bind_cell_uniforms() {
     gl::Uniform1i(loc("u_pack"), 1);
     gl::Uniform1i(loc("u_tiles"), 2);
     gl::Uniform1fv(loc("u_emissive"), lit::MAX_TYPES, constants_.emissive);
+    send_glow(body_program_);
     bu_scale_ = loc("u_scale");
     bu_src_ = loc("u_src");
     bu_src_last_ = loc("u_src_last");
@@ -228,6 +230,14 @@ void GlCanvas::bind_cell_uniforms() {
     bu_settle_ = loc("u_settle");
     body_look_sent_ = false;
     gl::UseProgram(program_);
+}
+
+// material.glsl's heat uniforms, for whichever of its two programs is in use.
+void GlCanvas::send_glow(unsigned program) const {
+    gl::Uniform3fv(gl::GetUniformLocation(program, "u_glow"), lit::MAX_TYPES,
+                   &constants_.glow[0][0]);
+    gl::Uniform3fv(gl::GetUniformLocation(program, "u_glow_curve"), lit::MAX_TYPES,
+                   &constants_.glow_curve[0][0]);
 }
 
 void GlCanvas::set_light_constants(const lit::LightConstants& c) {
