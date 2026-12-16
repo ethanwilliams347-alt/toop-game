@@ -7,6 +7,7 @@
 
 #include "game/run.h"
 #include "game/input_log.h"
+#include "game/session.h"
 #include "test_util.h"
 #include "liquid.h"
 #include "world_match.h"
@@ -788,6 +789,41 @@ int main() {
                   a_owner->player.cell_y() == b_owner->player.cell_y() &&
                   a_owner->player.health() == b_owner->player.health() &&
                   input_log::fingerprint(*a_owner) == input_log::fingerprint(*b_owner));
+    }
+
+    // --- a recording saved after it filled up ---
+    // The log stops at half an hour and play goes on, so the end state a save
+    // writes has to be the last recorded step's. It was the moment of the save's,
+    // which no replay of the log could reach.
+    {
+        const auto session = std::make_unique<Session>(uint64_t{77});
+        scene_list::SceneDef def;
+        def.name = "cap";
+        def.spawn = scene_list::Spawn::Floor;
+        scene_activation::Resolved size;
+        size.world_w = 96;
+        size.world_h = 48;
+        session->start(size, def, Scene{}, level_list::LevelDef{});
+        for (size_t i = 0; i < Session::MAX_RECORDED_STEPS; ++i) session->step(NOTHING);
+        const int x_at_cap = session->run().player.cell_x();
+        const uint64_t world_at_cap = input_log::fingerprint(session->run());
+
+        const bool stopped = session->step(held_right()).recording_stopped;
+        const bool again = session->step(held_right()).recording_stopped;
+        for (int i = 0; i < 8; ++i) session->step(held_right());
+        check("a full recording says so once", stopped && !again);
+        check("...and play goes on past it", session->run().player.cell_x() != x_at_cap);
+
+        const char* path = "test_run_log_cap.rec";
+        std::string error;
+        input_log::Log back;
+        check("...and still saves",
+              session->save_recording(path, &error) && input_log::read(path, back, &error), error);
+        check("...with the end state its last step left",
+              back.steps.size() == Session::MAX_RECORDED_STEPS &&
+                  back.header.end_player_x == x_at_cap &&
+                  back.header.end_fingerprint == world_at_cap);
+        std::remove(path);
     }
 
     return report();

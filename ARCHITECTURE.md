@@ -361,7 +361,8 @@ Arrows point from includer to included.
 2. **Pace** -- `pacer::Pacer` turns elapsed seconds into N fixed steps;
    `pacer::world_advances` freezes the world while paused, in settings, or after
    the run ends.
-3. **Step** (xN) -- `Run::step(input)`: commands, brush, `Grid::update()`,
+3. **Step** (xN) -- `Session::step(input)` takes the oldest waiting command,
+   records the input and calls `Run::step`: commands, brush, `Grid::update()`,
    player, dig tool, bow and arrows, enemies, win/loss check. Emits `events.h`
    records.
 4. **Interpolate** -- player draw position blended by the pacer's alpha; camera

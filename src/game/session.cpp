@@ -82,15 +82,22 @@ Session::StepReport Session::advance(const Input& input) {
     }
 
     run_.step(input);
+    if (!recording_full_ && recording_.steps.size() == MAX_RECORDED_STEPS) remember_end();
     report.poses_toggled = input.command.kind == Command::Kind::TogglePoseSnap;
     return report;
 }
 
 bool Session::save_recording(const char* path, std::string* error) {
+    // A full recording ended some time ago, and advance() took its end state then.
+    // Taking it again now would claim the log leads to a world it stops short of.
+    if (recording_.steps.size() < MAX_RECORDED_STEPS) remember_end();
+    return input_log::write(path, recording_, error);
+}
+
+void Session::remember_end() {
     recording_.header.end_fingerprint = input_log::fingerprint(run_);
     recording_.header.end_player_x = run_.player.cell_x();
     recording_.header.end_player_y = run_.player.cell_y();
-    return input_log::write(path, recording_, error);
 }
 
 void Session::remember_player() {

@@ -105,8 +105,8 @@ public:
     // which command.
     StepReport replay(const Input& input);
 
-    // Writes everything recorded so far. The end state is taken now rather than
-    // kept up to date, because now is the end of the recording being written.
+    // Writes everything recorded so far, with the state the last recorded step
+    // left: now, or the step the recording filled up on if it has.
     bool save_recording(const char* path, std::string* error);
 
     // Const, so the step is the only way the world changes: a write from anywhere
@@ -139,6 +139,7 @@ public:
 private:
     StepReport advance(const Input& input);
     void remember_player();
+    void remember_end();
 
     Run run_;
     input_log::Log recording_;

@@ -1,13 +1,14 @@
 // The game: the frame loop, the input pump, and the wiring between the parts
 // that do the work. The parts that live elsewhere, each with its own suite:
 //
+//   game/session.h      one fixed step, and the recording of it (replay_test)
 //   game/level.h        putting a world together for a scene (headless; level_test)
 //   present/present.h   what the frame shows, from a const Run (present_test)
 //   shell/shell.h       render targets, display modes, textures from assets
 //   render/frame.h      the world layers, in order (golden_frame_test)
 //
 // The SDL event switch is still here. It is dispatch to state this function owns
-// -- the menu, the debug keys, the recorder, the scene index -- and moving it
+// -- the menu, the debug keys, the scene index -- and moving it
 // behind a function would mean handing all of that over by reference, which is
 // the lambda soup in another file. Its decisions are already in
 // game/settings_menu.h and game/debug_view.h, which have suites.
