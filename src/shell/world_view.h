@@ -140,6 +140,9 @@ public:
     // hotbar, the reticle, the end-of-run banner and the settings menu. Never lit.
     void draw_hud(const Session& session, const Hud& hud);
 
+    // Whether the last frame went through the GL light pipeline.
+    bool lit() const { return lit_; }
+
 private:
     gfx::Texture prop_texture(const std::string& sprite);
     void load_props(const scene_list::SceneDef& def);

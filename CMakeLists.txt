@@ -661,13 +661,14 @@ if(BUILD_TESTING)
     target_link_libraries(preview_backdrop PRIVATE slop_engine slop_render slop_backdrop
                           slop_scene_props slop_frame SDL2-static)
 
-    # One frame of a scene through the GL renderer in its mood (or another, or
-    # legacy), saved as a BMP: the Wave 4 side-by-side screenshots. GL in a hidden
-    # window, so it needs a driver; asserts nothing.
-    add_executable(preview_frame tests/preview_frame.cpp)
-    target_include_directories(preview_frame PRIVATE src tests)
-    target_link_libraries(preview_frame PRIVATE slop_engine slop_render slop_backdrop
-                          slop_scene_props slop_frame slop_gpu SDL2-static)
+    # One true frame, saved as a BMP: a scene or a session log stepped by Session
+    # and drawn by the game's own WorldView, player, enemies and HUD included. GL in
+    # a hidden window, so it needs a driver; asserts nothing.
+    add_executable(replay_shot tests/replay_shot.cpp)
+    target_include_directories(replay_shot PRIVATE src tests)
+    target_link_libraries(replay_shot PRIVATE slop_engine slop_render slop_backdrop
+                          slop_scene_props slop_frame slop_present slop_gpu slop_shell
+                          SDL2-static)
 
     # Burn timing and burn shape, in numbers. Not an add_test() for the same
     # reason preview_light is not: what it reports is a matter of taste, and a
