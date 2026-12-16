@@ -3,6 +3,7 @@
 #include "test_util.h"
 #include "liquid.h"
 #include "world_match.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <set>
@@ -11,6 +12,25 @@
 static void step(Grid& g, int n) {
     for (int i = 0; i < n; ++i) g.update();
 }
+
+static void fill(Grid& g, int x0, int y0, int x1, int y1, ElementType t) {
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) g.set_element(x, y, t);
+}
+
+static int count_in(const Grid& g, int x0, int y0, int x1, int y1, ElementType t) {
+    int n = 0;
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (g.get_element(x, y).type == t) ++n;
+    return n;
+}
+
+static int64_t water_held(const Grid& g) {
+    return liquid::total(g, ElementType::Water) + liquid::total(g, ElementType::Steam);
+}
+
+static constexpr env::Def DOWNPOUR{100, 0};
 
 static int count_of(Grid& g, ElementType t) {
     int n = 0;
@@ -1501,6 +1521,237 @@ int main() {
                   std::to_string(hung) + " of " + std::to_string(tried) +
                       " still hanging, after sleeping:" + lengths);
         }
+    }
+
+    // --- rain: it wakes nothing and adds nothing ---
+    {
+        Grid g(128, 96);
+        g.set_environment(DOWNPOUR);
+        fill(g, 0, 88, 127, 95, ElementType::Wall);
+        fill(g, 20, 60, 40, 80, ElementType::Sand);
+        fill(g, 60, 80, 60, 87, ElementType::Wall);
+        fill(g, 90, 80, 90, 87, ElementType::Wall);
+        fill(g, 61, 82, 89, 87, ElementType::Water);
+        fill(g, 70, 70, 80, 72, ElementType::Wood);
+        fill(g, 70, 73, 71, 87, ElementType::Wood);
+        fill(g, 79, 73, 80, 87, ElementType::Wood);
+        fill(g, 100, 84, 120, 87, ElementType::Oil);
+        step(g, 600);
+        const int64_t water = water_held(g);
+        Grid before = g;
+        int awake = 0;
+        for (int i = 0; i < 700; ++i) {
+            g.update();
+            awake += g.active_chunk_count();
+        }
+        check("a settled world sleeps on every step of a downpour", awake == 0,
+              std::to_string(awake) + " chunk-steps awake");
+        check("...and is the same world after it",
+              worlds_match(before, g) && water_held(g) == water);
+    }
+
+    // --- rain: an open fire goes out, with its wood left and no water made ---
+    //
+    // On posts close enough together that a half-burnt beam still stands, so this
+    // asks about the rain and not about what lies under a heap of crumbs.
+    {
+        Grid g(80, 100);
+        g.set_environment(env::Def{60, 0});
+        fill(g, 0, 92, 79, 99, ElementType::Wall);
+        fill(g, 60, 86, 60, 91, ElementType::Wall);
+        fill(g, 61, 88, 79, 91, ElementType::Water);
+        for (int x = 10; x < 50; x += 4) fill(g, x, 63, x, 91, ElementType::Wall);
+        fill(g, 10, 60, 49, 62, ElementType::Charred);
+        step(g, 1);
+        const int64_t water = water_held(g);
+        int out = 0, steam = 0;
+        for (int i = 1; i <= 900; ++i) {
+            g.update();
+            steam = std::max(steam, count_of(g, ElementType::Steam));
+            if (out == 0 && count_of(g, ElementType::Charred) + count_of(g, ElementType::Fire) == 0)
+                out = i;
+        }
+        const int wood = count_of(g, ElementType::Wood);
+        check("a burning beam in the open goes out in the rain", out > 0,
+              "by step " + std::to_string(out));
+        check("...slowly enough to be watched", out > 180, "by step " + std::to_string(out));
+        check("...with over half its wood left", wood > 60, std::to_string(wood) + " of 120");
+        check("...in steam", steam > 20, std::to_string(steam) + " cells at most");
+        check("...which comes to no water", water_held(g) == water,
+              std::to_string(water_held(g) - water) + " units");
+        // The steam has gathered under the top of the world, and goes from there a row
+        // at a time.
+        step(g, 600);
+        check("...and the world goes back to sleep",
+              count_of(g, ElementType::Steam) == 0 && g.active_chunk_count() == 0,
+              std::to_string(g.active_chunk_count()) + " chunks");
+    }
+
+    // --- rain: what is under cover burns as it would in the dry ---
+    //
+    // To the cell: a roof from wall to wall leaves nothing for the rain to reach. A
+    // two-cell wooden roof will do, though it is itself wet right through.
+    {
+        for (const ElementType roof : {ElementType::Wall, ElementType::Wood}) {
+            const auto burn = [&](const env::Def& weather) {
+                Grid g(80, 100);
+                g.set_environment(weather);
+                fill(g, 0, 20, 79, 21, roof);
+                fill(g, 0, 92, 79, 99, ElementType::Wall);
+                for (int x = 10; x < 50; x += 4) fill(g, x, 63, x, 91, ElementType::Wall);
+                fill(g, 10, 60, 49, 62, ElementType::Wood);
+                fill(g, 10, 60, 13, 62, ElementType::Charred);
+                step(g, 900);
+                return g;
+            };
+            const Grid dry = burn(env::Def{}), wet = burn(DOWNPOUR);
+            const int left = count_in(wet, 10, 60, 49, 62, ElementType::Wood);
+            check(roof == ElementType::Wall ? "a fire under a stone roof burns as if it were dry"
+                                            : "a fire under a wooden roof burns as if it were dry",
+                  worlds_match(dry, wet) && left < 60, std::to_string(left) + " of 120 left");
+        }
+    }
+
+    // --- rain: how far it gets into wood ---
+    {
+        // One cell of stone lying on the beam is cover enough.
+        Grid g(40, 40);
+        g.set_environment(DOWNPOUR);
+        fill(g, 9, 20, 30, 39, ElementType::Wall);
+        fill(g, 10, 21, 29, 21, ElementType::Charred);
+        int doused = 0;
+        for (int i = 0; i < 600; ++i) {
+            g.update();
+            doused += count_of(g, ElementType::Wood);
+        }
+        check("stone lying on burning wood keeps the rain off it", doused == 0);
+
+        // A pile deep enough to have a dry heart: its first five rows are soaked,
+        // and the sixth is not. One burning cell at a time, so none shelters or
+        // lights another.
+        const auto goes_out = [](int depth) {
+            int out = 0;
+            for (uint64_t seed = 1; seed <= 20; ++seed) {
+                Grid pile(20, 40, seed);
+                pile.set_environment(DOWNPOUR);
+                fill(pile, 0, 20, 19, 39, ElementType::Wood);
+                pile.set_element(10, 20 + depth, ElementType::Charred);
+                bool charred = true;
+                for (int i = 0; i < 2000 && charred; ++i) {
+                    pile.update();
+                    charred = pile.get_element(10, 20 + depth).type == ElementType::Charred;
+                }
+                if (pile.get_element(10, 20 + depth).type == ElementType::Wood) ++out;
+            }
+            return out;
+        };
+        const int fifth = goes_out(4), sixth = goes_out(5);
+        check("rain soaks five cells into wood and no further", fifth >= 14 && sixth == 0,
+              std::to_string(fifth) + " and " + std::to_string(sixth) + " of 20");
+    }
+
+    // --- rain: the edge of a roof is the edge of the fire ---
+    //
+    // Half the beam is covered and the fire starts there. It must burn its own half
+    // out and stop at the line, not trade cells back and forth across it.
+    {
+        Grid g(80, 100, 11);
+        g.set_environment(env::Def{60, 0});
+        fill(g, 0, 30, 29, 32, ElementType::Wall);
+        fill(g, 0, 92, 79, 99, ElementType::Wall);
+        for (int x = 10; x < 50; x += 4) fill(g, x, 63, x, 91, ElementType::Wall);
+        fill(g, 10, 60, 49, 62, ElementType::Wood);
+        fill(g, 10, 60, 13, 62, ElementType::Charred);
+        int crossed = 0, out = 0;
+        for (int i = 1; i <= 3000; ++i) {
+            g.update();
+            crossed += count_in(g, 30, 60, 49, 62, ElementType::Charred);
+            if (out == 0 && count_of(g, ElementType::Charred) == 0) out = i;
+        }
+        check("fire burning under a roof does not cross into the rain", crossed == 0);
+        check("...nor smoulder on at the edge for ever", out > 0 && g.active_chunk_count() == 0,
+              "out by step " + std::to_string(out));
+        const int open = count_in(g, 30, 60, 49, 62, ElementType::Wood);
+        const int under = count_in(g, 10, 60, 29, 62, ElementType::Wood);
+        check("...and the wet half is whole", open == 60 && under < 20,
+              std::to_string(open) + " of 60, and " + std::to_string(under) + " under the roof");
+    }
+
+    // --- rain: a piece that is put out is still one piece ---
+    //
+    // A block alight on one side, loose, coming down through the rain. Every cell that
+    // catches or goes out has to go on wearing the body's tag, or it is a piece of
+    // its own and comes off in the air.
+    {
+        Grid g(80, 220, 7);
+        g.set_environment(DOWNPOUR);
+        fill(g, 0, 212, 79, 219, ElementType::Wall);
+        fill(g, 30, 10, 49, 14, ElementType::Wood);
+        fill(g, 36, 10, 43, 12, ElementType::Charred);
+        g.set_element(40, 15, ElementType::Wall);
+        g.set_element(40, 15, ElementType::Empty);
+        int went_out = 0, falling = 0, strays = 0;
+        int alight = count_of(g, ElementType::Charred), solid = 100;
+        for (int i = 0; i < 400; ++i) {
+            g.update();
+            std::set<int> tags;
+            int charred = 0, wood = 0;
+            for (int y = 0; y < 212; ++y)
+                for (int x = 0; x < 80; ++x) {
+                    const Element e = g.get_element(x, y);
+                    if (!is_structural(e.type)) continue;
+                    tags.insert(e.piece_tag);
+                    ++(e.type == ElementType::Charred ? charred : wood);
+                }
+            if (g.tipping_count() > 0) {
+                ++falling;
+                if (tags.size() != 1) ++strays;
+                const int burnt_away = solid - (charred + wood);
+                went_out += std::max(0, alight - charred - burnt_away);
+            }
+            alight = charred;
+            solid = charred + wood;
+        }
+        check("a burning block put out as it falls stays one piece",
+              falling > 40 && went_out > 5 && strays == 0,
+              std::to_string(went_out) + " cells out over " + std::to_string(falling) +
+                  " steps, in pieces on " + std::to_string(strays));
+    }
+
+    // --- rain: oil burns on ---
+    //
+    // Over several worlds, because a pool sometimes goes out by itself in the dry too.
+    {
+        int64_t poured = 0, left = 0;
+        for (uint64_t seed = 1; seed <= 6; ++seed) {
+            Grid g(60, 60, seed);
+            g.set_environment(env::Def{60, 0});
+            fill(g, 0, 50, 59, 59, ElementType::Wall);
+            fill(g, 10, 44, 10, 49, ElementType::Wall);
+            fill(g, 49, 44, 49, 49, ElementType::Wall);
+            fill(g, 11, 47, 48, 49, ElementType::Oil);
+            poured += liquid::total(g, ElementType::Oil);
+            fill(g, 20, 48, 24, 49, ElementType::Fire);
+            step(g, 600);
+            left += liquid::total(g, ElementType::Oil);
+        }
+        check("pools of oil burn off in the rain", left * 4 < poured,
+              std::to_string(left * 100 / poured) + "% left");
+    }
+
+    // --- rain: a dry world never knew it could rain ---
+    {
+        Grid untold(96, 64), dry(96, 64);
+        build_mixed(untold);
+        build_mixed(dry);
+        dry.set_environment(env::Def{0, 30});
+        bool same = true;
+        for (int i = 0; i < 400 && same; ++i) {
+            untold.update();
+            dry.update();
+            same = worlds_match(untold, dry);
+        }
+        check("no rain is the world that never had weather", same);
     }
 
     return report();

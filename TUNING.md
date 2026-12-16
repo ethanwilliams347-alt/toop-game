@@ -225,6 +225,20 @@ what each scene does in numbers and pictures; run it after turning any of these.
 
 ---
 
+## Rain on fire
+
+`Grid::step_rain`. Rates are per myriad per step at 100% rain; a scene's `rain=` scales
+them. Measure with `burn_probe` (its `rain:` rows).
+
+| Knob | File | Now | What it does |
+|---|---|---|---|
+| `RAIN_QUENCH_PER_MYRIAD` | [grid.h](src/physics/grid.h) | 200 | How fast rain puts out a burning cell in the open. Higher is out sooner with more wood left. Below about 130 a burning beam at 60% rain breaks up before it is out. |
+| `RAIN_COOL_PER_MYRIAD` | [grid.h](src/physics/grid.h) | 1000 | How often a drop halves the heat of anything else it lands on but oil. |
+| `RAIN_SOAK_CELLS` | [grid.h](src/physics/grid.h) | 4 | Cells of wood rain soaks down through. Wood up to one cell thicker goes out right through; the heart of anything thicker smoulders. |
+| `RAIN_DRIP_CELLS` | [grid.h](src/physics/grid.h) | 2 | The widest gap wet wood drips across onto wood below. Past it, wood is a roof. |
+
+---
+
 ## Light
 
 [src/render/light.h](src/render/light.h), [src/render/light.cpp](src/render/light.cpp)
@@ -729,3 +743,13 @@ Record adjustments to tuning parameters and their rationale here.
   above 75, where the red is plain, for 5 to 7: a tenth of a second, seen as a band
   running ahead of the flame. Longer would need wood to conduct or catch differently.
   Steam brought wood to 35 degrees and a puff of flame that lit nothing to under 70.
+- **2026-12-16 -- rain puts fire out** (`RAIN_QUENCH_PER_MYRIAD` 200,
+  `RAIN_COOL_PER_MYRIAD` 1000, `RAIN_SOAK_CELLS` 4, `RAIN_DRIP_CELLS` 2, new). Set for the
+  noir tarn's 60%. `burn_probe`, 20 seeds, a 40x3 beam alight from end to end: nine
+  tenths out by 2.5 s and the last ember by 6.4 s (medians), 73% of the wood left; in
+  the dry 11.6 s and 25.2 s, nothing left. At a quench of 130 the last ember took 12.6 s
+  because the beam broke up first, at 260 the beam was out in 4.9. The drip gap is
+  there because counting each burnt hole as a roof put the last ember at about 17 s (at
+  a quench of 185). The longest of 20 is still 26 s, an ember under a heap. Wood in the
+  open does not catch while it rains: it would relight several times faster than this
+  puts it out.

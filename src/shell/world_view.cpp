@@ -432,6 +432,11 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         lf.scale = eye.scale();
         lf.time_s = fp.time_s;
         lf.step = run.grid.steps();
+        if (lf.weather == lit::WEATHER_RAIN) {
+            cell_pack::roofed_columns(run.grid, eye.view_x(), eye.view_y(), visible_w, roofed_);
+            lf.roofed = roofed_.data();
+            lf.roofed_count = static_cast<int>(roofed_.size());
+        }
         present::lure_lights(run, alpha, lure_lights_);
         lit::append_lights(lf, lure_lights_.data(), lure_lights_.size());
 

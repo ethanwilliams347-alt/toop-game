@@ -9,10 +9,9 @@ map is [ARCHITECTURE.md](ARCHITECTURE.md); neither is repeated here.
 **Every fact about the world is stated once, in the simulation. The picture, the
 sound, the camera and the tests all read that one fact.**
 
-When this was written the two halves were each good and barely talked to each other. Rain
-is still only drawn: it doesn't wet anything. The first session connected two things: the
-world now reports what happened and the camera and dust answer it, and a piece of wall
-stays the same wall while it falls.
+When this was written the two halves were each good and barely talked to each other.
+The first session connected two things: the world now reports what happened and the
+camera and dust answer it, and a piece of wall stays the same wall while it falls.
 
 Story, setting and characters stay out of this on purpose. The work is to build the
 places where they will plug in, not to guess what they are.
@@ -126,10 +125,11 @@ An agent can only be left alone if it can see and replay the real game. Now it c
 ### Stage 4 -- One environment
 12. **`Environment` in the simulation.** Done. `src/physics/environment.h`: rain and wind
     as a pure function of (scene definition, step), stated as `rain=` and `wind=` on the
-    scene's row. The mood keeps the look; the simulation owns the facts. No step reads
-    them until 13 and 14. Day phase joins the record when 15 gives it a reader.
-13. **Rain that matters.** Puts out exposed fire, cools, makes steam. A settled scene in
-    the rain must still report 0 awake chunks.
+    scene's row. The mood keeps the look; the simulation owns the facts. Day phase joins
+    the record when 15 gives it a reader.
+13. **Rain that matters.** Done. Puts out exposed fire, cools, makes steam, and keeps
+    exposed wood from catching. Nothing is wetted or stored, so a settled scene in the
+    rain still reports 0 awake chunks, and rain adds no water (`Grid::step_rain`).
 14. **Wind.** Pushes spray, steam and flame only. Wind 0 stays bit-identical.
 15. **Light that respects the world.** Lamps cast shadows; a lit mood for `empty`; the
     night sky is a night sky. Adds day phase to the environment record (12), since

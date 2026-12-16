@@ -314,6 +314,12 @@ void test_environment() {
     const auto replayed = std::make_unique<Session>(recorded.seed);
     check("environment: a recording of the wet scene replays into its weather",
           replay::start(*replayed, noir, recorded) && replayed->run().grid.environment() == wet);
+    // The same map with its rain changed starts with every cell where it was, and
+    // burns differently from the first fire.
+    replay::World edited = noir;
+    edited.def.environment.rain_percent = 20;
+    check("environment: ...and is refused once the row's rain has been edited",
+          !replay::start(*replayed, edited, recorded));
 
     Grid g(8, 8);
     g.set_environment(noir.def.environment);

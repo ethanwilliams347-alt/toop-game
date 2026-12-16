@@ -215,6 +215,12 @@ inline constexpr bool is_liquid(ElementType type) {
     return material_of(type).move == MoveKind::Liquid;
 }
 
+// What falling rain gets no further than: the ground, a liquid's surface, or
+// anything that holds its shape. Gas and flame let it through. The drawn rain
+// stops by material_look::stops_rain, and a static_assert there holds the two
+// rules together: rain seen falling on a fire has to be rain that puts it out.
+inline constexpr bool stops_rain(ElementType type) { return is_solid(type) || is_liquid(type); }
+
 // Whether a cell of this type holds an amount in Element::mass: the liquids, and
 // steam, which is water in another state and hands its amount back when it
 // condenses.

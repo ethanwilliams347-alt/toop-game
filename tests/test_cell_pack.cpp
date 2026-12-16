@@ -312,6 +312,28 @@ int main() {
         check("packing a Grid packs its cells", match);
     }
 
+    // --- what keeps the rain off from above the window ---
+    {
+        Grid g(40, 30);
+        g.set_element(5, 3, ElementType::Wall);
+        g.set_element(7, 9, ElementType::Wood);   // the row above the window
+        g.set_element(8, 10, ElementType::Wall);  // the window's own top row
+        g.set_element(9, 4, ElementType::Water);
+        g.set_element(10, 4, ElementType::Steam);
+        g.set_element(11, 4, ElementType::Fire);
+        g.set_element(39, 0, ElementType::Sand);
+        std::vector<uint8_t> roofed;
+        cell_pack::roofed_columns(g, -2, 10, 45, roofed);
+        std::string where;
+        for (int i = 0; i < static_cast<int>(roofed.size()); ++i)
+            if (roofed[static_cast<size_t>(i)]) where += " " + std::to_string(i - 2);
+        check("a column is roofed by what stops rain above the window",
+              roofed.size() == 45 && where == " 5 7 9 39", where);
+        cell_pack::roofed_columns(g, 0, 0, 40, roofed);
+        check("...and by nothing when the window is at the top of the world",
+              roofed == std::vector<uint8_t>(40, uint8_t{0}));
+    }
+
     // --- pinned ---
     {
         const std::vector<Element> cells = fixture();

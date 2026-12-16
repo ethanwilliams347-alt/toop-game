@@ -126,12 +126,18 @@ struct Coverage {
     int most_enemies = 0;
     bool spawned = false;
     int struck = 0;
+    int doused = 0;
     int most_specks = 0;
 };
 
-Coverage run_pass(Run& run) {
+Coverage run_pass(Run& run, const env::Def& weather = {}) {
     run.reset(SEED);
+    run.grid.set_environment(weather);
     build(run);
+    // Alight from the start in the rain, where wood in the open does not catch.
+    if (weather.rain_percent > 0)
+        for (int x = 104; x < 136; ++x)
+            for (int y = 90; y < 93; ++y) run.grid.set_element(x, y, ElementType::Charred);
     Coverage c;
     // It runs once a step too, and nowhere else is it held to this.
     present::Feedback feedback;
@@ -151,6 +157,7 @@ Coverage run_pass(Run& run) {
         c.hits += run.events().count(Event::Kind::ArrowHit);
         c.digs += run.events().count(Event::Kind::Dug);
         c.struck += run.events().count(Event::Kind::Struck);
+        c.doused += run.events().count(Event::Kind::Douse);
         if (run.grid.has_pending_support_checks()) ++c.falling_steps;
         if (run.enemies_alive() > c.most_enemies) c.most_enemies = run.enemies_alive();
     }
@@ -219,6 +226,15 @@ int main() {
           second.allocations == 0,
           std::to_string(second.allocations) + " allocations in " + std::to_string(STEPS) +
               " steps (the first pass made " + std::to_string(first.allocations) + ")");
+
+    const env::Def rain{60, 12};
+    const Coverage wet_first = run_pass(run, rain);
+    const Coverage wet = run_pass(run, rain);
+    check("in the rain the burning beam is put out", wet.doused > 0,
+          std::to_string(wet.doused) + " told");
+    check("...and that allocates nothing either", wet.allocations == 0,
+          std::to_string(wet.allocations) + " allocations (the first pass made " +
+              std::to_string(wet_first.allocations) + ")");
 
     const auto session = std::make_unique<Session>(SEED);
     const long session_first = session_pass(*session);

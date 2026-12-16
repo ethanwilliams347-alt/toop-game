@@ -207,6 +207,7 @@ void Grid::reset(uint64_t seed) {
     frame_tag = 0;
     step_count = 0;
     environment_ = env::Def{};
+    rain_now_ = 0;
 
     // width, height, chunks_x and chunks_y are not here on purpose: the vectors
     // above are cleared in place rather than resized, which is only correct as long
@@ -1958,8 +1959,9 @@ bool Grid::step_thermal(int x, int y, const Material& mat) {
 
     // And the world forgets. Without this the total heat in a world could only ever
     // go up, since Fire adds and nothing removes, and a scene would slowly cook
-    // itself. This is the only place heat leaves the simulation, and it is also what
-    // eventually puts a burnt-out scene back to sleep.
+    // itself. In dry weather this is the only place heat leaves the simulation (rain
+    // takes some too, step_rain), and it is also what eventually puts a burnt-out
+    // scene back to sleep.
     const int bleed = heat_flow(cells[idx].temperature, AMBIENT_TEMPERATURE,
                                 mat.conductivity, AMBIENT_DIVISOR);
     if (bleed != 0) {
@@ -1968,7 +1970,104 @@ bool Grid::step_thermal(int x, int y, const Material& mat) {
     }
 
     if (changed) mark_dirty(x, y);
-    return changed;
+    return true;
+}
+
+// place() starts every cell as a piece of its own, which is right for the brush and
+// wrong for a change of state. On a piece that had ever broken, landed or tipped,
+// and so wore a non-zero tag, every cell that caught became a separate tag-0 piece
+// and fell off, taking the fire with it: the flame front could not walk along that
+// piece at all, and a loose body read each ignition as its shape changing and
+// stopped. Being put out is the same in the other direction.
+//
+// Carrying ticks is safe because tick_role in element.h gives every structural
+// material the fall-clock role, so the byte means the same on both sides.
+void Grid::restate(int x, int y, ElementType type) {
+    const int idx = get_index(x, y);
+    const uint8_t tag = cells[idx].piece_tag;
+    const uint8_t fall_clock = cells[idx].ticks;
+    set_element(x, y, type);
+    cells[idx].piece_tag = tag;
+    cells[idx].ticks = fall_clock;
+}
+
+bool Grid::rain_reaches(int x, int y) const {
+    const auto soaks = [](ElementType t) {
+        return t == ElementType::Wood || t == ElementType::Charred;
+    };
+    int above = get_index(x, y) - width;
+    if (soaks(cells[above + width].type)) {
+        // Up through the wet wood, as far as the first gap too wide to drip across or
+        // the first thing that is not wood.
+        int depth = 0, gap = 0;
+        for (; above >= 0; above -= width) {
+            const ElementType t = cells[above].type;
+            if (soaks(t)) {
+                if (++depth > RAIN_SOAK_CELLS) return false;
+                gap = 0;
+            } else if (stops_rain(t)) {
+                return false;
+            } else if (++gap > RAIN_DRIP_CELLS) {
+                break;
+            }
+        }
+    }
+    for (; above >= 0; above -= width)
+        if (stops_rain(cells[above].type)) return false;
+    return true;
+}
+
+void Grid::place_wisp(int x, int y) {
+    set_element(x, y, ElementType::Steam);
+    cells[get_index(x, y)].mass = 0;
+}
+
+bool Grid::step_rain(int x, int y) {
+    const int idx = get_index(x, y);
+    const ElementType type = cells[idx].type;
+    if (type == ElementType::Steam) return false;  // already what rain would make of it
+    if (type == ElementType::Oil) return false;  // water goes straight through it
+
+    // The roll before the walk up the column: most steps it says no, and that is one
+    // hash against a read for every cell between here and the sky.
+    const bool burning = type == ElementType::Fire || type == ElementType::Charred;
+    const int rate = burning ? RAIN_QUENCH_PER_MYRIAD : RAIN_COOL_PER_MYRIAD;
+    if (!chance_per_myriad(rate * rain_now_ / 100, static_cast<uint64_t>(idx),
+                           sim_random::Stream::Rain))
+        return false;
+    if (!rain_reaches(x, y)) return false;
+
+    if (type == ElementType::Fire) {
+        place_wisp(x, y);
+        note_fire(WorldNote::Kind::Douse, chunk_doused, ElementType::Water, x, y);
+        return true;
+    }
+    if (type == ElementType::Charred) {
+        restate(x, y, ElementType::Wood);
+        // Cold at once, because the drop that put it out took its heat. Left at
+        // Charred's 200 it would sit above its own ignition point and catch again the
+        // moment anything covered it.
+        cells[idx].temperature = AMBIENT_TEMPERATURE;
+        // Into every open cell above and beside it, flame included: one wisp by itself
+        // is a speck, and a puff is what says the rain did this. Not below, where it
+        // would be caught under the beam and hang there for seconds. Wood put out
+        // inside a beam has nowhere to let any off.
+        for (int ny = y - 1; ny <= y; ++ny)
+            for (int nx = x - 1; nx <= x + 1; ++nx) {
+                if (!is_within_bounds(nx, ny)) continue;
+                const ElementType t = cells[get_index(nx, ny)].type;
+                if (t == ElementType::Empty || t == ElementType::Fire) place_wisp(nx, ny);
+            }
+        note_fire(WorldNote::Kind::Douse, chunk_doused, ElementType::Water, x, y);
+        return true;
+    }
+
+    // Never below ambient, and the caller has checked there is something to take: a
+    // cell marked for a change that did not happen would keep the world awake.
+    const int over = static_cast<int>(cells[idx].temperature) - AMBIENT_TEMPERATURE;
+    cells[idx].temperature = static_cast<uint8_t>(cells[idx].temperature - std::max(1, over / 2));
+    mark_dirty(x, y);
+    return false;
 }
 
 bool Grid::try_react(int x, int y) {
@@ -2018,6 +2117,15 @@ bool Grid::try_react(int x, int y) {
         if (r.target != cell.type) continue;
         if (cell.temperature < floor_of(r) || cell.temperature > r.max_temp) continue;
         if (r.catalyst != ElementType::Count && !has_neighbor(x, y, r.catalyst)) continue;
+        // Wet wood does not catch. Being put out is not enough on its own: wood next
+        // to a burning cell is back at its ignition point in about ten steps, far
+        // sooner than rain puts the neighbour out, so each would go on relighting the
+        // other until both were gone. This is also what stops a fire at the edge of a
+        // roof: one side of the line is never put out, and the other never catches.
+        //
+        // Oil is not held back. It floats, and burns on water as it does on a pool.
+        if (rain_now_ > 0 && cell.type == ElementType::Wood && is_ignition(r) && rain_reaches(x, y))
+            return false;
         // One roll per cell per step: the loop commits to the first eligible row
         // and returns either way, so this never draws twice from the same
         // coordinates -- which it would otherwise do, getting the same answer.
@@ -2028,30 +2136,15 @@ bool Grid::try_react(int x, int y) {
             const uint16_t carried = cell.mass;
             const bool hand_over = carries_mass(cell.type) && carries_mass(r.result);
 
-            // Wood catching into Charred is the same cell of the same structure in a
-            // new state, so it stays in the piece it was in: its piece_tag, and its
-            // fall clock, which is what ticks means for both (tick_role). place()
-            // starts every cell as a piece of its own, which is right for the brush
-            // and was wrong here. On a piece that had ever broken, landed or tipped,
-            // and so wore a non-zero tag, every cell that caught became a separate
-            // tag-0 piece and fell off, taking the fire with it. The flame front
-            // could not walk along that piece at all. A tipping body also read each
-            // ignition as its shape changing and stopped. Carrying ticks is safe
-            // because tick_role in element.h gives every structural material the
-            // fall-clock role, so the byte means the same on both sides.
-            const bool same_structure = is_structural(cell.type) && is_structural(r.result);
-            const uint8_t tag = cell.piece_tag;
-            const uint8_t fall_clock = cell.ticks;
             const ElementType was = cell.type;
 
-            set_element(x, y, r.result);
+            if (is_structural(was) && is_structural(r.result))
+                restate(x, y, r.result);
+            else
+                set_element(x, y, r.result);
             if (hand_over) {
                 cells[idx].mass = carried;
                 pixels[idx] = pixel_of(cells[idx]);
-            }
-            if (same_structure) {
-                cells[idx].piece_tag = tag;
-                cells[idx].ticks = fall_clock;
             }
             if (is_ignition(r))
                 note_fire(WorldNote::Kind::Ignite, chunk_ignited, was, x, y);
@@ -2221,8 +2314,13 @@ bool Grid::step_steam(int x, int y) {
     if (!is_solid(get_element(x, y - 1).type)) return false;
 
     if (--cell.ticks == 0) {
-        // Back to water, with the amount the steam was carrying.
+        // Back to water, with the amount the steam was carrying. A wisp off a fire the
+        // rain put out carries none (place_wisp), and just goes.
         const uint16_t carried = cell.mass;
+        if (carried == 0) {
+            set_element(x, y, ElementType::Empty);
+            return true;
+        }
         set_element(x, y, ElementType::Water);
         cells[idx].mass = carried;
         pixels[idx] = pixel_of(cells[idx]);
@@ -2267,7 +2365,19 @@ void Grid::step_cell(int x, int y) {
     // Before the reaction, not after: the row that transforms this cell is gated on
     // the temperature it has now, so a cell that reaches its ignition point this
     // step ignites on this step rather than one later.
-    step_thermal(x, y, mat);
+    const bool warm = step_thermal(x, y, mat);
+
+    // After the heat and before the fire, so a burning cell that is put out throws no
+    // flame on the step it goes. Nothing at ambient is asked: rain does nothing to a
+    // cold cell. One degree over is left alone too, as the dead band in heat_flow
+    // leaves it, so a world that has settled stays settled.
+    //
+    // `warm` first, though the temperature alone decides it. It is false for every
+    // cell step_thermal turned away at its door, which is nearly all of them, and the
+    // compiler joins the two exits: testing rain_now_ for each awake cell instead cost
+    // a dry world about 6% of a busy step.
+    if (warm && rain_now_ > 0 && current.temperature > AMBIENT_TEMPERATURE + 1 && step_rain(x, y))
+        return;
 
     // Chained rather than written as two independent checks, because nothing that
     // emits is itself a flame and this runs for every awake cell in the world every
@@ -2327,6 +2437,7 @@ void Grid::update() {
     // deliberately does not sit next to ++frame_tag further down -- that one has to
     // stay below resolve_support(), and the two counters answer different questions.
     ++step_count;
+    rain_now_ = environment().rain_percent;
     notes_used = 0;
     notes_lost = 0;
 

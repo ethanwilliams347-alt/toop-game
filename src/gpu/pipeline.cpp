@@ -342,6 +342,20 @@ void Pipeline::run_weather(const Inputs& in, const lit::LitFrame& f) {
     gl::Uniform1fv(loc(prog_.weather_top, "u_stops_rain"), lit::MAX_TYPES,
                    in.constants->stops_rain);
     draw_fullscreen();
+    // A column roofed over above the window is dry from its first row down. The pass
+    // above cannot know: it reads the pack, which starts at the window. Written over
+    // its answer a run of columns at a time, which is one run for each roof.
+    if (f.roofed) {
+        static constexpr float DRY[64] = {};
+        const int count = std::min(f.roofed_count, top_.w);
+        gl::BindTexture(GL_TEXTURE_2D, top_.tex);
+        for (int x = 0; x < count;) {
+            int n = 0;
+            while (x + n < count && n < 64 && f.roofed[x + n]) ++n;
+            if (n > 0) gl::TexSubImage2D(GL_TEXTURE_2D, 0, x, 0, n, 1, GL_RED, GL_FLOAT, DRY);
+            x += std::max(n, 1);
+        }
+    }
 
     bind_target(hdr_);
     const GLuint p = prog_.weather;

@@ -12,7 +12,7 @@
 // does assert about fire lives in test_grid.cpp and is about behaviour that must
 // never change -- that fire spreads at all, that water puts it out.
 //
-// Three probes, one per complaint:
+// Four probes; the first three are one per complaint:
 //
 //   spread      - how long a long plank takes to burn end to end.
 //   consumption - how long a lit body of wood takes to stop existing, and how
@@ -20,7 +20,9 @@
 //   front       - how ragged the leading edge is, in cells of scatter across the
 //                 plank's thickness. The only one that is about shape rather
 //                 than duration.
+//   rain        - how long a burning beam lasts in the rain, open and roofed.
 #include "physics/grid.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -248,6 +250,67 @@ void probe_front() {
                 steps, slope, rms, slope > 0 ? rms / slope : 0.0, rows);
 }
 
+// A beam LEN x `thick` on two posts, every cell of it burning, at `percent` rain:
+// how long until nine tenths of it is out, until the last ember is, and how much is
+// still wood. `roofed` hangs a stone slab over it with a gap between, which must read
+// as the dry row does.
+//
+// Twenty seeds and the median, because the last ember is one of a hundred-odd dice,
+// and because a beam alight from end to end sometimes breaks up before the rain has
+// it: what is left then lies in a heap, and an ember at the bottom of a heap is out
+// of the rain and lasts as long as it would in the dry. The longest says how long.
+void probe_rain(const char* what, int percent, int thick, bool roofed) {
+    constexpr int LEN = 40, SEEDS = 20, LIMIT = 6000;
+    std::vector<int> most, last;
+    int wood_sum = 0, steam_most = 0, notes = 0;
+    for (int s = 0; s < SEEDS; ++s) {
+        Grid g(LEN + 20, 120, WORLD_SEED + static_cast<uint64_t>(s));
+        g.set_environment(env::Def{static_cast<uint8_t>(percent), 0});
+        const int x0 = 10, y0 = 60;
+        for (int i = 0; i < 3; ++i)
+            for (int y = y0 + thick; y < 120; ++y) {
+                g.set_element(x0 + i, y, ElementType::Wall);
+                g.set_element(x0 + LEN - 1 - i, y, ElementType::Wall);
+            }
+        for (int i = 0; i < LEN; ++i)
+            for (int t = 0; t < thick; ++t) g.set_element(x0 + i, y0 + t, ElementType::Charred);
+        if (roofed)
+            for (int x = x0 - 6; x < x0 + LEN + 6; ++x)
+                for (int y = 40; y < 43; ++y) g.set_element(x, y, ElementType::Wall);
+
+        const int cells = LEN * thick;
+        int steps = 0, nine_tenths = 0, wood = 0;
+        for (; steps < LIMIT; ++steps) {
+            int alight = 0, steam = 0;
+            wood = 0;
+            for (int y = 0; y < 120; ++y)
+                for (int x = 0; x < LEN + 20; ++x) {
+                    const ElementType t = g.get_element(x, y).type;
+                    alight += t == ElementType::Charred ? 1 : 0;
+                    steam += t == ElementType::Steam ? 1 : 0;
+                    wood += t == ElementType::Wood ? 1 : 0;
+                }
+            steam_most = std::max(steam_most, steam);
+            if (nine_tenths == 0 && alight * 10 <= cells) nine_tenths = steps;
+            if (alight == 0) break;
+            g.update();
+            for (int i = 0; i < g.note_count(); ++i)
+                if (g.world_note(i).kind == WorldNote::Kind::Douse) ++notes;
+        }
+        most.push_back(nine_tenths);
+        last.push_back(steps);
+        wood_sum += wood * 100 / cells;
+    }
+    std::sort(most.begin(), most.end());
+    std::sort(last.begin(), last.end());
+    const auto seconds = [](int steps) { return static_cast<double>(steps) / FPS; };
+    std::printf("rain: %3d%% on 40x%d %-11s  90%% out by %4.1f s, the last by %4.1f s (%.1f-%.1f); "
+                "%2d%% left as wood; %d steam at most; %.1f douse notes\n",
+                percent, thick, what, seconds(most[SEEDS / 2]), seconds(last[SEEDS / 2]),
+                seconds(last.front()), seconds(last.back()), wood_sum / SEEDS, steam_most,
+                static_cast<double>(notes) / SEEDS);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -261,5 +324,8 @@ int main(int argc, char** argv) {
     probe_spread();
     probe_consumption();
     probe_front();
+    for (const int percent : {0, 30, 60, 100}) probe_rain("open", percent, 3, false);
+    for (const int thick : {1, 5, 8}) probe_rain("open", 60, thick, false);
+    for (const int percent : {0, 60}) probe_rain("under stone", percent, 3, true);
     return 0;
 }

@@ -479,6 +479,11 @@ private:
 
     env::Def environment_;
 
+    // environment().rain_percent for the step in progress. Asked once at the top of
+    // update() rather than per cell. Only cells with heat in them test it (step_cell),
+    // and in a dry world that test is all the rain costs.
+    int rain_now_ = 0;
+
     // True if the cell at (x, y) may move into (tx, ty). Vertical moves are allowed
     // only when gravitationally favourable: a mover travelling down must be denser
     // than its target, one travelling up must be lighter.
@@ -761,8 +766,9 @@ private:
     static constexpr int AMBIENT_DIVISOR = 8192;
 
     // Runs conduction, the ambient bleed and the heat-source clamp for one cell,
-    // and marks it dirty if any of the three changed a temperature. Returns whether
-    // anything changed.
+    // and marks it dirty if any of the three changed a temperature. Returns false if
+    // there was no heat here to work on: the cell is at ambient and so is what it
+    // touches. True says only that it was looked at, not that anything changed.
     //
     // A cell whose temperature is still changing has to stay awake, and that mark
     // is the whole of how: heat that diffuses into a sleeping chunk and stops is
@@ -777,6 +783,63 @@ private:
     // as Wall -- correct for physics sealing, wrong here, since it would make every
     // world edge act as a Wall catalyst.
     bool has_neighbor(int x, int y, ElementType t) const;
+
+    // --- rain ---
+    //
+    // Rain is not made of cells. It is a rate at which hot things in the open are
+    // wetted, so it adds no water, fills no ponds and wakes nothing: it acts only on
+    // cells the sweep is already visiting because they are burning or their heat is
+    // moving. A world with nothing hot in it sleeps under a downpour as it would
+    // under a clear sky.
+
+    // How often a drop puts out a burning cell that rain reaches, per myriad per step
+    // at 100% rain. At the rainy tarn's 60% a cell burns for a second or so, and a
+    // beam lit from end to end is nine tenths out in about two and a half and dark in
+    // about six, with most of its wood left (burn_probe's rain rows). Burning wood
+    // spends itself at 34 on the same scale (REACTIONS); the ratio of the two is how
+    // much of it survives.
+    static constexpr int RAIN_QUENCH_PER_MYRIAD = 200;
+
+    // How often a drop takes half the heat above ambient out of anything else it
+    // lands on, same scale. Slow enough that what stood next to a fire is seen to
+    // cool. Not oil, which water sinks through: an oil fire burns in the rain, short
+    // of the odd flame, and cooled like the rest it burnt off one row and went out.
+    static constexpr int RAIN_COOL_PER_MYRIAD = 1000;
+
+    // How many cells of wood rain soaks down through. Without it only a beam's top
+    // row would go out, and the dry rows under it would burn on. A beam up to one
+    // cell thicker than this is wet right through; the heart of a thicker one is
+    // dry and smoulders.
+    static constexpr int RAIN_SOAK_CELLS = 4;
+
+    // How wide a gap soaked wood drips across onto the wood under it. A burning beam
+    // is full of holes one cell high, and a collapsed one is a heap of crumbs lying
+    // on each other; counting every hole as a roof left embers under them alight for
+    // half a minute. Well short of any gap that would be built as shelter.
+    static constexpr int RAIN_DRIP_CELLS = 2;
+
+    // Whether rain falling straight down arrives at (x, y): the column above is open
+    // to the top of the world. Wood close above wood is no cover for it: the water
+    // soaks and drips through, up to RAIN_SOAK_CELLS of wood and gaps of
+    // RAIN_DRIP_CELLS. Past such a gap any wood is a roof, so a thin plank one is wet
+    // itself and still keeps the air and the wood under it dry.
+    //
+    // Walks the column, so ask it last, after whatever else could say no.
+    bool rain_reaches(int x, int y) const;
+
+    // Rain on one hot cell: puts a flame or a burning cell out, with a wisp of steam,
+    // and cools anything else but oil. Returns true if the cell is no longer what it was, in
+    // which case the caller must not go on with it, as for step_fire.
+    bool step_rain(int x, int y);
+
+    // Steam that rain flashed into holds no water, because the rain was never cells
+    // to begin with. It looks and rises as any steam does, and is gone at the end of
+    // its clock instead of condensing (step_steam).
+    void place_wisp(int x, int y);
+
+    // Turns a structural cell into another state of the same structure, Wood catching
+    // or being put out: the cell stays in the piece it was in.
+    void restate(int x, int y, ElementType type);
 
     // Checks (x, y) against the REACTIONS table and converts it via set_element()
     // on success. Returns true if the cell was converted, in which case step_cell

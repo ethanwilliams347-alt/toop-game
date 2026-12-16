@@ -55,4 +55,16 @@ void CellPack::pack(const Element* cells, int grid_w, int grid_h, int x0, int y0
     }
 }
 
+void roofed_columns(const Grid& grid, int x0, int y0, int w, std::vector<uint8_t>& out) {
+    out.assign(static_cast<size_t>(std::max(w, 0)), uint8_t{0});
+    const int lo = std::max(x0, 0), hi = std::min(x0 + w, grid.get_width());
+    // Row by row rather than up each column, which would read one cell from each of
+    // hundreds of rows before coming back for its neighbour.
+    for (int y = std::min(y0, grid.get_height()) - 1; y >= 0; --y) {
+        const Element* row = grid.cell_data() + static_cast<size_t>(y) * grid.get_width();
+        for (int x = lo; x < hi; ++x)
+            if (stops_rain(row[x].type)) out[static_cast<size_t>(x - x0)] = 1;
+    }
+}
+
 } // namespace cell_pack
