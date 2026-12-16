@@ -223,7 +223,7 @@ void WorldView::plant_props(const scene_list::SceneDef& def, const Grid& grid) {
                 static_cast<int>(prop_defs_.size()));
 }
 
-void WorldView::after_step(const Session& session) {
+void WorldView::after_step(const Session& session, bool follow_player) {
     const Run& run = session.run();
     ++ticks_;
 
@@ -251,6 +251,13 @@ void WorldView::after_step(const Session& session) {
     cond.dig_progress = present::dig_progress(run.dig_tool);
     cond.flapped = run.player.flapped();
     player_anim::update(anim_, cond, 1);
+
+    if (follow_player)
+        feedback_.step(run, static_cast<float>(run.player.center_x()),
+                       static_cast<float>(run.player.center_y()));
+    else
+        feedback_.step(run, camera_.view_fx() + 0.5f * static_cast<float>(padded_w()),
+                       camera_.view_fy() + 0.5f * static_cast<float>(padded_h()));
 }
 
 bool WorldView::draw_world(const Session& session, float alpha, float time_s, bool follow_player) {
@@ -293,6 +300,14 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
                             session.world_w(), session.world_h(), session.unclamped());
     }
 
+    // What this frame is drawn through: the camera, shaken. A copy, because
+    // camera_ is also what the cursor is read through, and a shake must not move
+    // what the player is pointing at. The HUD is not drawn through either.
+    const present::Feedback::Offset shake = feedback_.shake(alpha);
+    const Camera eye =
+        camera_.shifted(shake.x * shake_share_, shake.y * shake_share_, padded_w(), padded_h(),
+                        session.world_w(), session.world_h(), follow_player && session.unclamped());
+
     // The camera's view of the grid, into the cell texture. Clamped to the grid's
     // own size so this stays correct if the grid is ever smaller than the
     // viewport; upload_cells has the rest.
@@ -315,15 +330,17 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
                                       body_pack_.data() + first, pitch);
         }
     }
-    upload_cells(canvas_, targets_.cells, run.grid, camera_, visible_w, visible_h, cell_window_,
+    upload_cells(canvas_, targets_.cells, run.grid, eye, visible_w, visible_h, cell_window_,
                  &body_hidden_);
     if (gl_) {
-        cell_material_.pack(run.grid, camera_.view_x(), camera_.view_y(), visible_w, visible_h,
+        cell_material_.pack(run.grid, eye.view_x(), eye.view_y(), visible_w, visible_h,
                             body_hidden_);
         gl_->upload_cell_pack(cell_material_.texels().data(), cell_material_.width(),
                               cell_material_.height());
     }
     present::paint_spray(run, alpha, spray_drops_);
+    // With the spray, and so lit and tinted as it is.
+    feedback_.paint(alpha, spray_drops_);
 
     // Computed against the same view origin the cell upload just used, and after
     // camera.follow for the same reason that upload is: a light field built from
@@ -340,7 +357,7 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     // Not in a lit frame (the multiply light model on GL): there the GPU port
     // of this field lights the frame, and the CPU one is not drawn.
     lit_ = gl_ && mood_light_ && mood_.light_model == mood::LightModel::Multiply;
-    if (!lit_) targets_.light.update(run.grid, camera_.view_x(), camera_.view_y());
+    if (!lit_) targets_.light.update(run.grid, eye.view_x(), eye.view_y());
     if (!lit_ && targets_.light.any_light()) {
         canvas_.update_texture(targets_.light_texture, nullptr, targets_.light.pixels().data(),
                                targets_.light.cols() * static_cast<int>(sizeof(uint32_t)));
@@ -367,7 +384,7 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     // UI, and that split is not filing: the light pass is the last thing in the
     // world, and anything drawn after it is deliberately not lit.
     frame::Params fp;
-    fp.camera = &camera_;
+    fp.camera = &eye;
     fp.padded_w = padded_w();
     fp.padded_h = padded_h();
     fp.backdrop = &backdrop_;
@@ -408,11 +425,11 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     lit::LitFrame lf;
     if (lit_) {
         mood::fill_lit(mood_, lf);
-        lf.origin_x = camera_.view_x();
-        lf.origin_y = camera_.view_y();
-        lf.screen_x = -camera_.frac_x() * static_cast<float>(camera_.scale());
-        lf.screen_y = -camera_.frac_y() * static_cast<float>(camera_.scale());
-        lf.scale = camera_.scale();
+        lf.origin_x = eye.view_x();
+        lf.origin_y = eye.view_y();
+        lf.screen_x = -eye.frac_x() * static_cast<float>(eye.scale());
+        lf.screen_y = -eye.frac_y() * static_cast<float>(eye.scale());
+        lf.scale = eye.scale();
         lf.time_s = fp.time_s;
         lf.step = run.grid.steps();
         present::lure_lights(run, alpha, lure_lights_);
@@ -424,8 +441,8 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         // the lit frame opens, because the cells draw during compose.
         lit::CellLook look;
         mood::fill_cell_look(mood_, look);
-        look.origin_x = camera_.view_x();
-        look.origin_y = camera_.view_y();
+        look.origin_x = eye.view_x();
+        look.origin_y = eye.view_y();
         look.step = session.steps_taken();
         gl_->set_cell_look(look);
         present::tint_spray(look, spray_drops_);

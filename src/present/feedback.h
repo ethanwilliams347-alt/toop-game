@@ -38,11 +38,11 @@ struct Reaction {
     // A sound and a hold would each be a column here.
 };
 
-// Dust and not gravel: about a ninth of the gravity a loose body falls under, so
+// Dust and not gravel: about a thirteenth of the gravity a loose body falls under, so
 // it hangs where the body's own pull would have it back on the ground in a blink.
-inline constexpr float DUST_GRAVITY = 1.0f / 40.0f;
+inline constexpr float DUST_GRAVITY = 1.0f / 60.0f;
 
-inline constexpr Reaction REACTIONS_TO[] = {
+inline constexpr std::array<Reaction, static_cast<size_t>(Event::Kind::Count)> REACTIONS_TO = {{
     // clang-format off
     // kind                         shake  floor    full     count speed  gravity        tint
     {Event::Kind::ArrowLoosed,      0.00f, 0.0f,    0.0f,    0,    0.0f,  0.0f,          ElementType::Count},
@@ -72,12 +72,11 @@ inline constexpr Reaction REACTIONS_TO[] = {
     // The steam is the world's own.
     {Event::Kind::Douse,            0.00f, 0.0f,    0.0f,    0,    0.0f,  0.0f,          ElementType::Count},
     // clang-format on
-};
+}};
 
 constexpr bool every_kind_has_its_row() {
-    constexpr size_t n = sizeof(REACTIONS_TO) / sizeof(REACTIONS_TO[0]);
-    if (n != static_cast<size_t>(Event::Kind::Count)) return false;
-    for (size_t i = 0; i < n; ++i) {
+    // A row left out leaves a zeroed one at the end, which is no kind but the first.
+    for (size_t i = 0; i < REACTIONS_TO.size(); ++i) {
         const Reaction& r = REACTIONS_TO[i];
         if (r.kind != static_cast<Event::Kind>(i)) return false;
         if (r.floor != 0.0f && r.full <= r.floor) return false;

@@ -95,6 +95,20 @@ int main(int argc, char** argv) {
           std::to_string(slab.most_specks));
     check("the pool holds a collapse", collapse.most_specks < Feedback::CAPACITY);
 
+    {
+        // Seen, and not only counted: some of it is in the air a while.
+        const auto run = note_scenes::round_slab();
+        Feedback f;
+        int long_lived = 0;
+        for (int i = 0; i < 80; ++i) {
+            run->step(Input{});
+            f.step(*run, 160.0f, 180.0f);
+            if (f.trauma() > 0.0f && f.specks() >= 5) ++long_lived;
+        }
+        check("a slab with rounded ends raises dust that lasts", long_lived >= 12,
+              std::to_string(long_lived) + " steps");
+    }
+
     const Felt again = feel("slab", *note_scenes::slab(), 300);
     check("the same world shakes the same way", again.path == slab.path);
     const Felt away = feel("far slab", *note_scenes::slab(), 300, 900.0f, 180.0f);

@@ -49,6 +49,16 @@ inline std::unique_ptr<Run> slab() {
     return run;
 }
 
+// The same with its ends rounded off, as the brush draws one: what comes out from
+// under it starts beneath an overhang.
+inline std::unique_ptr<Run> round_slab() {
+    auto run = ground();
+    for (int i = 0; i < 4; ++i)
+        fill(run->grid, 100 + i, FLOOR - 44 - i, 169 - i, FLOOR - 43 + i, ElementType::Wall);
+    let_go(run->grid, 130, FLOOR - 39);
+    return run;
+}
+
 // A tall post on a narrow foot that is off its middle, so it goes over.
 inline std::unique_ptr<Run> post() {
     auto run = ground();

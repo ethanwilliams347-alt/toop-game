@@ -131,9 +131,17 @@ void Feedback::burst(const Grid& grid, const Event& e, int event, const Reaction
             x += static_cast<int>(roll(0) * 5.0f) - 2;
             for (int n = 0; n < UP && !open(grid, x, y); ++n) --y;
         } else {
-            constexpr int ALONG = 96;
+            constexpr int ALONG = 96, HEADROOM = 6;
             if (e.kind == Event::Kind::PieceLanded) --y;  // it met the floor; this is above it
-            for (int n = 0; n < ALONG && !open(grid, x, y); ++n) x += side;
+            // Clear of it overhead as well: the ends of most things are rounded, and
+            // dust let go in the undercut met the piece again on its first step.
+            const auto clear = [&](int cx) {
+                for (int up = 0; up < HEADROOM; ++up)
+                    if (!open(grid, cx, y - up)) return false;
+                return true;
+            };
+            for (int n = 0; n < ALONG && !clear(x); ++n) x += side;
+            y -= static_cast<int>(roll(7) * 2.0f);
         }
         if (!open(grid, x, y)) continue;
 
@@ -142,7 +150,7 @@ void Feedback::burst(const Grid& grid, const Event& e, int event, const Reaction
         p.x = p.prev_x = static_cast<float>(x) + roll(1);
         p.y = p.prev_y = static_cast<float>(y) + roll(2);
         p.vx = rises ? out * (roll(3) - 0.5f) : out * static_cast<float>(side) * (0.3f + 0.7f * roll(3));
-        p.vy = -out * (rises ? 0.5f + 0.5f * roll(4) : 0.6f * roll(4));
+        p.vy = -out * (0.4f + 0.6f * roll(4));
         p.gravity = r.gravity;
         p.life = 20 + static_cast<int>(roll(5) * 21.0f);
         p.type = type;

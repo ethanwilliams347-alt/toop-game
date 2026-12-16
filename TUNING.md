@@ -294,7 +294,7 @@ the shake of a crate, a slab and a collapse, step by step.
 | `SHAKE_STEPS` | [feedback.h](src/present/feedback.h) | 4 steps | Half a swing. Lower buzzes, higher sways. |
 | `FELT_WHOLE` | [feedback.h](src/present/feedback.h) | 40 cells | Nearer than this an event is felt whole. |
 | `FELT_NOT_AT_ALL` | [feedback.h](src/present/feedback.h) | 200 cells | Further than this it is not felt, and raises no dust. |
-| `DUST_GRAVITY` | [feedback.h](src/present/feedback.h) | 1/40 cell/step² | A ninth of a loose body's gravity, so dust hangs. |
+| `DUST_GRAVITY` | [feedback.h](src/present/feedback.h) | 1/60 cell/step² | A thirteenth of a loose body's gravity, so dust hangs. |
 
 ---
 
