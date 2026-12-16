@@ -20,7 +20,8 @@
 #                  (src/render/backdrop_set.h). Without one, the clear colour.
 #   mood=<file>    the scene's light, air and material look, a *_mood.txt under
 #                  assets/ (src/render/mood.h). Without one, the legacy look.
-#   rain=<percent> how hard it rains, 0 to 100. Without one, it is dry.
+#   rain=<percent> how hard it rains, 0 to 100. Without one, it is dry. It puts out
+#                  fires it falls on, as well as being drawn.
 #   wind=<degrees> how far the rain leans from straight down, -90 to 90, positive
 #                  toward the right. Without one, the air is still.
 #                  Rain and wind are facts about the world, so they are here and

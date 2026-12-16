@@ -65,6 +65,8 @@ enum class Stream : uint64_t {
     // The slow noise in a cut-off tentacle's writhe (Enemy::writhe_noise),
     // drawn per piece from a seed fixed at the cut.
     PieceWrithe = 0x2545F4914F6CDD1Dull,
+    // Whether a drop of rain lands on a hot cell this step (Grid::step_rain).
+    Rain = 0x9FB21C651E98DF25ull,
 };
 
 // splitmix64's finalizer. Not cryptographic, and does not need to be: the
@@ -132,6 +134,7 @@ inline constexpr Stream SIM_STREAMS[] = {
     Stream::IgnitionPoint,  Stream::SteamLifetime,   Stream::EmissionSlot,
     Stream::LiquidDisperse, Stream::LiquidFlowRound, Stream::SurfaceGrip,
     Stream::BodyNudge,      Stream::SprayScatter,    Stream::PieceWrithe,
+    Stream::Rain,
 };
 
 // Two streams sharing a value are one stream, silently, with no assertion that

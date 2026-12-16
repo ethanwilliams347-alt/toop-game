@@ -76,6 +76,7 @@ textures, draw calls.
 | Debug keys, settings menu | `src/game/debug_view.h`, `src/game/settings_menu.h`, `src/main.cpp` (event switch) | `debug_test`, `shell_test` (the menu) |
 | Asset file format | the parser in `src/scene/` (or `src/render/backdrop_set.*`, `src/render/mood.*`), `src/util/text_record.h` | the file's own header in `assets/`; `*_list_test`, `props_test`, `sprites_test`, `backdrop_set_test`, `mood_test` |
 | Rain and wind over a world | `assets/scenes.txt` (`rain=`, `wind=`), `src/physics/environment.h`, `level::start`; drawn by `mood::fill_lit` | `scene_list_test`, `level_test`, `mood_test` |
+| What rain does to fire | `Grid::step_rain`, `rain_reaches`, `RAIN_*` in `grid.h` | `grid_test`, `replay_test` (`rain`), `burn_probe` (its rain rows) |
 | New scene | `assets/scenes.txt`, a level file, BMPs | `scene_test`, `scene_list_test` |
 | Bind a sprite | `python tools/load_sprite.py <key> <file.bmp>` | never hardcode asset paths |
 | What appears on screen from game state | `src/present/present.*` | `present_test` |
@@ -191,8 +192,15 @@ Arrows point from includer to included.
 - `environment.h` -- the weather as the simulation's own fact: `env::Def` (rain
   percent, wind degrees) from the scene's row, held by `Grid`, and
   `env::at(def, step)`, a pure integer function. `level::start` sets it, `Grid::reset`
-  clears it, and the renderer reads it through `Grid::environment()`. No step reads
-  it yet, so it is not in a recording's start fingerprint.
+  clears it, and the renderer reads it through `Grid::environment()`. A recording's
+  start fingerprint includes it when it is not calm and dry.
+- Rain is a rate, not cells (`Grid::step_rain`, the "rain" block in `grid.h`). Where the
+  column above is open (`rain_reaches`: wood soaks a few cells through) it puts out
+  Fire and Charred in steam that holds no water, cools anything else hot but oil, and
+  stops wood catching (`try_react`). It acts only on cells the sweep already visits,
+  so it wakes nothing and a dry world pays one branch a cell. What stops it is
+  `stops_rain` in `material.h`, held equal to `material_look::stops_rain` by a
+  `static_assert`, so the drawn rain and the simulation's agree.
 - `random.h` -- stateless randomness: f(position, step, seed).
 - `fixed.h`, `fixed_trig.h`, `int_math.h` -- integer arithmetic for all of the above.
 
@@ -528,7 +536,7 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   bloom only adds light, weather stops at solids, the cell look's water lets
   the backdrop through; needs a GL 3.3
   context, returns 77 = skipped without one), `alloc_test` (allocations in a replayed step),
-  `replay_test` (three committed recordings in shipped scenes, fingerprinted
+  `replay_test` (four committed recordings in shipped scenes, fingerprinted
   along the way; `replay_bless` rewrites them, by hand only),
   `tuning_test` (`TUNING.md` vs. the constants it names), `sdl_boundary_test`.
 - `tests/bench_grid.cpp` -> `grid_bench`: timings incl. a replayed session. Not

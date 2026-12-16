@@ -122,6 +122,23 @@ int main(int argc, char** argv) {
         check("...and its crumbs are not told one by one", s.loosed() + s.landed() <= 40, s.text());
     }
     {
+        const auto run = note_scenes::beam();
+        Grid& g = run->grid;
+        g.set_environment(env::Def{60, 12});
+        for (int x = 100; x <= 205; ++x)
+            for (int y = note_scenes::FLOOR - 44; y <= note_scenes::FLOOR - 41; ++y)
+                g.set_element(x, y, ElementType::Charred);
+        bool by_water = true;
+        const Seen s = watch("beam, in the rain", *run, 1500, [&](int) {
+            for (const Event& e : run->events())
+                if (e.kind == Kind::Douse && static_cast<ElementType>(e.b) != ElementType::Water)
+                    by_water = false;
+        });
+        check("a long beam put out by the rain is told a place at a time, not a cell",
+              s.douse() >= 1 && s.douse() <= 8, s.text());
+        check("...as put out by water", by_water);
+    }
+    {
         const auto run = note_scenes::fire_and_flood();
         const Seen s = watch("fire and flood", *run, 1500, [&](int i) {
             if (i == 200) note_scenes::flood(run->grid);

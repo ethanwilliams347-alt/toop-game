@@ -102,6 +102,13 @@ uint64_t fingerprint(const Run& run) {
         mix_int(e.cell_y());
         mix_int(e.pixel_count());
     }
+    // A scene row whose rain was edited since the recording starts with every cell in
+    // its place and burns differently. Only when it has weather, so that a dry world's
+    // fingerprint is what it was before there was any.
+    if (const env::Now weather = run.grid.environment(); weather != env::Now{}) {
+        mix_int(weather.rain_percent);
+        mix_int(weather.wind_degrees);
+    }
     return h;
 }
 

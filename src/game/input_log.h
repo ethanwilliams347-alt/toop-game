@@ -120,7 +120,11 @@ namespace input_log {
 // 17: a loose body cut, dug or burnt through is a body for each part
 //    (Grid::split_body) instead of one rigid one with a gap in it. Layout unchanged;
 //    a version-16 log replays into a different world from the first step one parts.
-constexpr uint32_t FORMAT_VERSION = 17;
+// 18: rain puts out, cools and keeps from catching what it falls on
+//    (Grid::step_rain), and the start and end fingerprints take in the weather when
+//    there is any. Layout unchanged; a version-17 log of a dry scene would replay as
+//    it did, and one of a rainy scene into a different world from the first fire.
+constexpr uint32_t FORMAT_VERSION = 18;
 
 // The longest scene name a log stores. Scene names are short identifiers
 // (text_record::name_ok); the cap is what lets read() refuse a corrupt
@@ -166,8 +170,8 @@ uint64_t fingerprint(const Grid& grid);
 
 // The grid's fingerprint plus everything else in a Run that a level puts there:
 // the player's position and health, every live enemy's species, position and
-// pixel count, and the objective. This is what the header's start and end
-// fingerprints hold.
+// pixel count, the objective, and the weather if there is any. This is what the
+// header's start and end fingerprints hold.
 //
 // The grid alone was not enough. A replay that rebuilt the right terrain with the
 // wrong enemies -- a stale level file, a planter that changed -- matched the

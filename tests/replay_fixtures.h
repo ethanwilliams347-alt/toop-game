@@ -43,15 +43,18 @@ struct Coverage {
     int wet_steps = 0;   // steps with a loose body's cell against water
     int wade_steps = 0;  // steps with the player in liquid
     int fire_cells = 0;  // most burning at once, among the sampled steps
+    int douses = 0;      // fires water put out, as told (WorldNote)
+    int wood_left = 0;   // cells of wood standing at the end
 };
 
-inline constexpr int COVERAGE_FIELDS = 9;
+inline constexpr int COVERAGE_FIELDS = 11;
 inline constexpr const char* COVERAGE_NAMES[COVERAGE_FIELDS] = {
-    "digs",   "arrows loosed",    "arrow hits",          "wing beats", "enemies alive",
-    "bodies", "body-water steps", "player-liquid steps", "fire cells"};
+    "digs",          "arrows loosed", "arrow hits",       "wing beats",
+    "enemies alive", "bodies",        "body-water steps", "player-liquid steps",
+    "fire cells",    "douses",        "wood left"};
 inline std::array<int, COVERAGE_FIELDS> values(const Coverage& c) {
-    return {c.digs,   c.loosed,    c.hits,       c.flaps,     c.enemies,
-            c.bodies, c.wet_steps, c.wade_steps, c.fire_cells};
+    return {c.digs,      c.loosed,     c.hits,       c.flaps,  c.enemies,  c.bodies,
+            c.wet_steps, c.wade_steps, c.fire_cells, c.douses, c.wood_left};
 }
 
 struct Fixture {
@@ -183,11 +186,43 @@ inline Input empty(int i) {
     return in;
 }
 
-// digs, loosed, hits, flaps, enemies, bodies, wet, wade, fire
+// bg_tarn_noir, where it rains: bg_tarn's ground at row 264. Two wooden beams on
+// stone posts on the far bank, one with a stone slab over it, and the same stretch of
+// each set alight. The open one hisses out and stands; the other burns through and
+// comes down. Lit as Charred because flame alone does not light wood in the rain.
+inline constexpr int RAIN_LIT = 230;  // the step by which both are alight
+
+inline Input rain(int i) {
+    Input in;
+    in.cursor_x = 120;
+    in.cursor_y = 200;
+    // Posts, two cells up a step: four to carry the beams, two taller ones outside
+    // the second beam to carry the slab.
+    constexpr int POSTS[] = {160, 186, 204, 230};
+    if (during(i, 0, 44)) paint(in, ElementType::Wall, 2, POSTS[i / 11], 262 - 2 * (i % 11));
+    if (during(i, 44, 64)) paint(in, ElementType::Wall, 2, 196, 262 - 2 * (i - 44));
+    if (during(i, 64, 84)) paint(in, ElementType::Wall, 2, 238, 262 - 2 * (i - 64));
+    if (during(i, 84, 131)) paint(in, ElementType::Wall, 2, 194 + (i - 84), 221);
+    if (during(i, 131, 162)) paint(in, ElementType::Wood, 2, 158 + (i - 131), 238);
+    if (during(i, 162, 193)) paint(in, ElementType::Wood, 2, 202 + (i - 162), 238);
+    // The middle of each, turn about, over the wood already there.
+    if (during(i, 196, RAIN_LIT))
+        paint(in, ElementType::Charred, 2, (i % 2 == 0 ? 165 : 209) + (i - 196) / 2, 238);
+    return in;
+}
+
+// digs, loosed, hits, flaps, enemies, bodies, wet, wade, fire, douses, wood
 inline constexpr Fixture FIXTURES[] = {
-    {"tarn", "bg_tarn", 0x7A12A001ull, 540, 20, tarn, {2, 10, 3, 3, 2, 2, 100, 30, 0}},
-    {"valley", "bg_valley", 0x7A12A002ull, 480, 20, valley, {2, 3, 0, 3, 0, 3, 0, 0, 50}},
-    {"empty", "empty", 0x7A12A003ull, 300, 30, empty, {2, 5, 3, 3, 2, 2, 0, 0, 0}},
+    {"tarn", "bg_tarn", 0x7A12A001ull, 540, 20, tarn, {2, 10, 3, 3, 2, 2, 100, 30, 0, 0, 0}},
+    {"valley", "bg_valley", 0x7A12A002ull, 480, 20, valley, {2, 3, 0, 3, 0, 3, 0, 0, 50, 0, 0}},
+    {"empty", "empty", 0x7A12A003ull, 300, 30, empty, {2, 5, 3, 3, 2, 2, 0, 0, 0, 0, 0}},
+    {"rain",
+     "bg_tarn_noir",
+     0x7A12A004ull,
+     RAIN_LIT + 600,
+     20,
+     rain,
+     {0, 0, 0, 0, 0, 1, 0, 0, 20, 1, 120}},
 };
 
 // --- the fingerprint file ----------------------------------------------------
@@ -287,6 +322,7 @@ inline Result run(const Fixture& f) {
         c.loosed += now.events().count(Event::Kind::ArrowLoosed);
         c.hits += now.events().count(Event::Kind::ArrowHit);
         c.flaps += now.player.flapped() ? 1 : 0;
+        c.douses += now.events().count(Event::Kind::Douse);
         c.enemies = std::max(c.enemies, now.enemies_alive());
         c.bodies = std::max(c.bodies, now.grid.tipping_count());
         c.wet_steps += body_touches_water(now.grid) ? 1 : 0;
@@ -295,11 +331,15 @@ inline Result run(const Fixture& f) {
         const int done = i + 1;
         if (done % f.every != 0 && done != steps) continue;
         r.rows.push_back(Row{done, input_log::fingerprint(now.grid), motion});
-        int burning = 0;
+        int burning = 0, wood = 0;
         for (int y = 0; y < now.grid.get_height(); ++y)
-            for (int x = 0; x < now.grid.get_width(); ++x)
-                if (now.grid.get_element(x, y).type == ElementType::Fire) ++burning;
+            for (int x = 0; x < now.grid.get_width(); ++x) {
+                const ElementType t = now.grid.get_element(x, y).type;
+                burning += t == ElementType::Fire ? 1 : 0;
+                wood += t == ElementType::Wood ? 1 : 0;
+            }
         c.fire_cells = std::max(c.fire_cells, burning);
+        c.wood_left = wood;
     }
     r.end_matches = input_log::fingerprint(now) == log.header.end_fingerprint &&
                     now.player.cell_x() == log.header.end_player_x &&

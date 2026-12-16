@@ -111,6 +111,18 @@ inline constexpr bool stops_rain(ElementType t) {
     const Shade s = row(t).shade;
     return occludes(t) || s == Shade::Clear || s == Shade::Film;
 }
+// The simulation has its own rule, since it cannot read this table, and puts
+// fires out by it (Grid::rain_reaches). A material the two disagreed about would
+// keep a fire dry under rain that is drawn falling on it, or the reverse.
+static_assert(
+    [] {
+        for (int i = 0; i < static_cast<int>(ElementType::Count); ++i) {
+            const ElementType t = static_cast<ElementType>(i);
+            if (material_look::stops_rain(t) != ::stops_rain(t)) return false;
+        }
+        return true;
+    }(),
+    "drawn rain and the simulation's rain must stop at the same materials");
 
 // The fields of a mood's `material` line (mood.h), and which of them the drawing
 // of a class reads. The parser refuses the rest, so that a number an author tunes
