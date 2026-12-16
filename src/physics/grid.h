@@ -480,8 +480,8 @@ private:
     env::Def environment_;
 
     // environment().rain_percent for the step in progress. Asked once at the top of
-    // update() rather than per cell: the sweep tests it for every awake cell, and in
-    // a dry world that test is all the rain costs.
+    // update() rather than per cell. Only cells with heat in them test it (step_cell),
+    // and in a dry world that test is all the rain costs.
     int rain_now_ = 0;
 
     // True if the cell at (x, y) may move into (tx, ty). Vertical moves are allowed
@@ -766,8 +766,9 @@ private:
     static constexpr int AMBIENT_DIVISOR = 8192;
 
     // Runs conduction, the ambient bleed and the heat-source clamp for one cell,
-    // and marks it dirty if any of the three changed a temperature. Returns whether
-    // anything changed.
+    // and marks it dirty if any of the three changed a temperature. Returns false if
+    // there was no heat here to work on: the cell is at ambient and so is what it
+    // touches. True says only that it was looked at, not that anything changed.
     //
     // A cell whose temperature is still changing has to stay awake, and that mark
     // is the whole of how: heat that diffuses into a sleeping chunk and stops is
