@@ -192,107 +192,6 @@ int main(int argc, char* argv[]) {
                 offered.desktop.window_w, offered.desktop.window_h, view.mode().viewport_w(view.scale()),
                 view.mode().viewport_h(view.scale()), view.scale(), in_effect.vsync ? "on" : "off");
 
-    // A failed lit frame is reported once, not sixty times a second.
-    bool lit_failure_reported = false;
-
-    // Scratch for the cell upload when the window reaches past the grid. Resized
-    // at the upload site rather than here, because the display mode can change
-    // under a running scene.
-    std::vector<uint32_t> cell_window;
-    // The same window as per-cell material data, for cells.frag. GL only: the SDL
-    // renderer has no shader to read it, so packing it there is wasted work.
-    cell_pack::CellPack cell_material;
-
-    // The player sheet, from tools/player_sheet.py. Colour-keyed like the props,
-    // and like them one BMP pixel is one world cell. Every number about the
-    // sheet's layout comes from the generated header rather than being retyped
-    // here.
-    //
-    // The sprite is deliberately larger than the collision box, and the generated
-    // offsets are the whole of that decoupling: the box stays the size every
-    // movement constant is tuned to, and the larger frame is drawn anchored to the
-    // box's bottom-centre, so the head overhangs upward into space that collides
-    // with nothing and the sleeves hang outside the box's width. A sleeve visually
-    // overlapping a wall is correct: it is art, not body.
-    //
-    // The aiming arm is not drawn, which is why nothing here reads a hotspot.
-    // Bringing it back costs the hotspot image and a rotate-about-the-shoulder
-    // draw.
-    //
-    // The path is a manifest lookup and the layout is not. Which BMP this is can
-    // be changed from the command line (tools/load_sprite.py); how many frames it
-    // holds and what they mean cannot, because that is the animation table in
-    // tools/player_sheet.py and the header it generates. So the one thing worth
-    // checking here is that the image fits the layout the code is compiled
-    // against -- a sheet with the wrong frame size loads fine and draws fine, it
-    // just draws the wrong rectangles.
-    const std::string player_sheet_path = view.sprites().path_for(PLAYER_SHEET_KEY, PLAYER_SHEET_FILE);
-    gfx::Texture player_tex = shell::load_art_texture(canvas, player_sheet_path.c_str(), true);
-    if (player_tex) {
-        const int sheet_w = player_tex.w, sheet_h = player_tex.h;
-        const int need_w = player_sprite::SHEET_COLS * player_sprite::FRAME_W;
-        const int need_h = player_sprite::SHEET_ROWS * player_sprite::FRAME_H;
-        if (sheet_w != need_w || sheet_h != need_h) {
-            std::fprintf(stderr,
-                         "WARNING: %s is %dx%d, but the animation table expects %dx%d "
-                         "(%d cols x %d rows of %dx%d).\n",
-                         player_sheet_path.c_str(), sheet_w, sheet_h, need_w, need_h,
-                         player_sprite::SHEET_COLS, player_sprite::SHEET_ROWS,
-                         player_sprite::FRAME_W, player_sprite::FRAME_H);
-            std::fprintf(stderr,
-                         "         The figure will draw sliced. Either the sheet is the "
-                         "wrong art, or ANIMATIONS in tools/player_sheet.py needs "
-                         "updating and --header re-running.\n");
-        }
-    }
-    player_anim::State anim_state;
-
-    // The enemies' bodies, painted every frame by present::paint_enemies into a
-    // buffer this texture mirrors; present/present.h has the layout and why it is
-    // built rather than loaded.
-    gfx::Texture enemy_atlas = canvas.create_texture(present::ENEMY_ATLAS_W, present::ENEMY_ATLAS_H,
-                                                     gfx::Access::Streaming, gfx::Blend::Alpha);
-    if (!enemy_atlas) {
-        // Loud, not fatal: the enemies are still simulated and can still be shot,
-        // they are just invisible -- which is worse than a missing sprite and is
-        // why this says so rather than falling back to nothing quietly.
-        std::fprintf(stderr,
-                     "WARNING: could not create the enemy texture (%s); "
-                     "enemies will not be drawn.\n",
-                     canvas.error());
-    }
-    std::vector<uint32_t> enemy_atlas_pixels(
-        static_cast<size_t>(present::ENEMY_ATLAS_W) * present::ENEMY_ATLAS_H, 0u);
-    std::vector<frame::EnemySprite> enemy_sprites;
-    std::vector<lit::PointLight> lure_lights;  // the lit frame's, per frame
-    std::vector<frame::ArrowSprite> arrow_sprites;
-
-    // The loose bodies' pictures, the same way; present/present.h has the layout.
-    // Without the texture the bodies are still drawn, as cells, the old way.
-    gfx::Texture body_atlas = canvas.create_texture(present::BODY_ATLAS_W, present::BODY_ATLAS_H,
-                                                    gfx::Access::Streaming, gfx::Blend::Alpha);
-    if (!body_atlas) {
-        std::fprintf(stderr,
-                     "WARNING: could not create the body texture (%s); "
-                     "moving structure will be drawn as cells.\n",
-                     canvas.error());
-    }
-    std::vector<uint32_t> body_atlas_pixels(
-        static_cast<size_t>(present::BODY_ATLAS_W) * present::BODY_ATLAS_H, 0u);
-    std::vector<frame::BodySprite> body_sprites;
-    std::vector<frame::HiddenCell> body_hidden;
-    std::vector<frame::SprayDrop> spray_drops;
-    enemy_sprites.reserve(Run::MAX_ENEMIES);
-    arrow_sprites.reserve(Quiver::CAPACITY);
-
-    // Which way the figure faces. Tracked here rather than on Player because
-    // Player is simulation and this is presentation: a facing flag on the body
-    // would be state the determinism tests would have to account for. Sampled off
-    // the same key state the input struct is built from, and sticky -- it holds
-    // the last direction actually pressed, so a player standing still keeps
-    // facing where they were going rather than snapping to a default.
-    bool facing_left = false;
-
     // Which scenes exist, loaded before anything that depends on which one is
     // active. The format's reasoning is in scene/scene_list.h.
     //
@@ -513,7 +412,7 @@ int main(int argc, char* argv[]) {
     // Ctrl+R is a debugging key, and re-attaching would throw away where you were
     // looking.
     auto reset_presentation = [&](bool new_scene) {
-        anim_state = player_anim::State{};
+        view.reset_player();
         frame_pacer.accumulator = 0.0;
         if (new_scene && debug.free_camera) debug.attach_camera();
     };
@@ -537,35 +436,6 @@ int main(int argc, char* argv[]) {
         // launch. Two paths is how that gets fixed in one of them.
         activate_scene(active_scene);
         reset_presentation(false);
-    };
-
-    // The walk cycle's half of a step, run once after each Session::step and
-    // nowhere else. Not inside Session, which src/game/ keeps free of drawing.
-    auto tick_animation = [&]() {
-        // The animation clock. Advanced here, inside the one place a step
-        // happens, and nowhere else -- see the timing note at the top of
-        // render/player_anim.h. Driving it from the render loop would make the
-        // walk cycle's speed a function of frame rate, which would present as an
-        // art problem.
-        player_anim::Conditions cond;
-        cond.on_ground = run.player.is_on_ground();
-        // != 0 rather than an epsilon, which is correct rather than merely tidy:
-        // horizontal velocity is exactly zero or exactly +/-MOVE_SPEED, with no
-        // float noise for an epsilon to absorb.
-        cond.moving = run.player.velocity_x() != 0;
-        cond.vel_y = run.player.velocity_y();  // sign only; see Conditions
-        // Read off the tool rather than off the step's return value. Taking the
-        // one step a dig landed on and restarting the swing there pins the figure
-        // on frame 0 whenever the button is held, because the tool lands digs
-        // faster than the swing's frames can play.
-        //
-        // The swing is a duration the simulation owns and this only reports where
-        // in it the tool is. The direction still holds: rendering must not drive
-        // simulation, and this is a read, on the fixed step, of a value the tool
-        // would have computed with no window attached.
-        cond.dig_progress = present::dig_progress(run.dig_tool);
-        cond.flapped = run.player.flapped();
-        player_anim::update(anim_state, cond, 1);
     };
 
     while (running) {
@@ -924,7 +794,7 @@ int main(int argc, char* argv[]) {
         // down at once keeps the current facing rather than picking one, which
         // matches what the body does -- Player cancels the two against each other
         // and stands still.
-        if (input.left != input.right) facing_left = input.left;
+        view.face(input);
         input.cursor_x = gridX;
         input.cursor_y = gridY;
         input.dig   = (mouseState & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
@@ -964,7 +834,7 @@ int main(int argc, char* argv[]) {
         // that does, rather than losing the keypresses.
         auto take_step = [&]() {
             const Session::StepReport did = session.step(input);
-            tick_animation();
+            view.after_step(session);
             if (did.recording_stopped)
                 std::fprintf(stderr,
                              "Session recording stopped at %d steps (half an hour); "
@@ -983,187 +853,14 @@ int main(int argc, char* argv[]) {
         // accumulator where the pause left it.
         while (debug.consume_single_step()) take_step();
 
-        // Where between the last two simulated states this frame falls, snapped
-        // instead on a step the body reports it was relocated rather than moved
-        // (Player::teleported -- resolve_overlap's several-cell shove). Both are
-        // game/pacer.h. The previous position is the session's, which is what lets
-        // alpha keep climbing on the frames that buy no step at all; the flag is the
-        // last step's, which is the step that position was taken from.
         const float alpha = frame_pacer.alpha(debug.paused);
-        const present::Point was = present::visual_at(session.prev_cell_x(), session.prev_cell_y(),
-                                                      session.prev_rem_x(), session.prev_rem_y());
-        const present::Point now = present::player_visual(run.player);
-        const pacer::Interpolated draw_player =
-            pacer::interpolate(was.x, was.y, now.x, now.y, alpha, run.player.teleported());
-        float draw_player_x = draw_player.x;
-        float draw_player_y = draw_player.y;
-
-        // Re-aimed at the interpolated position before drawing. The call above is
-        // what the mouse-to-world conversion needed and runs before the step; this
-        // one is what the render needs, and using the pre-step camera for it would
-        // reintroduce a whole frame of lag between the player and the world.
-        //
-        // The detached camera has nothing to re-aim -- it is not tracking anything
-        // that moved -- so this correction is the attached case's, and applying it to
-        // a free camera would drag the view towards the player it was detached from.
-        if (!debug.free_camera) {
-            // follow_mode and not follow, for the reason stated at VERTICAL_ANCHOR:
-            // this is the second of the two aiming calls in one rendered frame, and
-            // a framing rule applied at one of them and not the other tears the
-            // backdrop against the world every frame.
-            view.camera().follow_mode(draw_player_x + Player::WIDTH / 2.0f,
-                               draw_player_y + Player::HEIGHT / 2.0f, view.padded_w(),
-                               view.padded_h(), session.world_w(), session.world_h(),
-                               session.unclamped());
-        }
-
-        // The camera's view of the grid, into the cell texture. Clamped to the grid's
-        // own size so this stays correct if the grid is ever smaller than the
-        // viewport; shell::upload_cells has the rest.
-        const int visible_w = std::min(view.padded_w(), run.grid.get_width());
-        const int visible_h = std::min(view.padded_h(), run.grid.get_height());
-        // The loose bodies first, because their cells are left out of the upload:
-        // each is drawn whole as a sprite, where it continuously is.
-        body_sprites.clear();
-        body_hidden.clear();
-        if (body_atlas) {
-            present::paint_bodies(run, alpha, body_atlas_pixels, body_sprites, body_hidden);
-            for (const frame::BodySprite& bs : body_sprites)
-                canvas.update_texture(body_atlas, &bs.src,
-                                      body_atlas_pixels.data() +
-                                          static_cast<size_t>(bs.src.y) * present::BODY_ATLAS_W +
-                                          bs.src.x,
-                                      present::BODY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
-        }
-        shell::upload_cells(canvas, view.targets().cells, run.grid, view.camera(), visible_w, visible_h,
-                            cell_window, &body_hidden);
-        if (display.gl) {
-            cell_material.pack(run.grid, view.camera().view_x(), view.camera().view_y(), visible_w, visible_h,
-                               body_hidden);
-            display.gl->upload_cell_pack(cell_material.texels().data(), cell_material.width(),
-                                         cell_material.height());
-        }
-        present::paint_spray(run, alpha, spray_drops);
-
-        // Computed against the same view origin the cell upload just used, and after
-        // camera.follow for the same reason that upload is: a light field built from
-        // last frame's view would slide against the world it is lighting.
-        //
-        // Recomputed from scratch every frame rather than carried between them. Not
-        // cheap: grid_bench's light/fire row measured ~15 ms (91% of a 60 Hz frame)
-        // before the propagate sweep was threaded and ~4.3 ms (26%) after, on a
-        // 20-thread machine; a dark view is ~0.6 ms. Still the right trade, because
-        // the alternative is a cache keyed on both the camera and every temperature in
-        // view -- a correctness problem. If this needs to get cheaper, the sweep's
-        // iteration count is the lever, not a cache.
-        //
-        // Not in a lit frame (the multiply light model on GL): there the GPU port
-        // of this field lights the frame, and the CPU one is not drawn.
-        const bool lit_frame =
-            display.gl && view.mood_light() && view.mood().light_model == mood::LightModel::Multiply;
-        if (!lit_frame) view.targets().light.update(run.grid, view.camera().view_x(), view.camera().view_y());
-        if (!lit_frame && view.targets().light.any_light()) {
-            canvas.update_texture(view.targets().light_texture, nullptr, view.targets().light.pixels().data(),
-                                  view.targets().light.cols() * static_cast<int>(sizeof(uint32_t)));
-        }
-
-        // --- the world layers ---
-        //
-        // Everything from the clear to the light pass lives in render/frame.cpp, and
-        // golden_frame_test checksums the result. What stays below this call is UI,
-        // and that split is not filing: the light pass is the last thing in the world,
-        // and anything drawn after it is deliberately not lit.
-        // --- the enemies and the arrows, at this frame's alpha ---
-        //
-        // Painted by the presenter; only the upload is SDL, one rectangle per body.
-        present::paint_enemies(run, alpha, enemy_atlas_pixels, enemy_sprites);
-        if (enemy_atlas) {
-            for (const frame::EnemySprite& es : enemy_sprites)
-                canvas.update_texture(enemy_atlas, &es.src,
-                                      enemy_atlas_pixels.data() +
-                                          static_cast<size_t>(es.src.y) * present::ENEMY_ATLAS_W +
-                                          es.src.x,
-                                      present::ENEMY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
-        }
-        present::arrows(run, alpha, arrow_sprites);
-
-        frame::Params fp;
-        fp.camera = &view.camera();
-        fp.padded_w = view.padded_w();
-        fp.padded_h = view.padded_h();
-        fp.backdrop = &view.backdrop();
-        fp.props = &view.props();
-        fp.cells = view.targets().cells;
-        fp.has_objective = run.has_objective();
-        fp.objective_x = run.objective_x();
-        fp.objective_y = run.objective_y();
-        fp.player_tex = player_tex;
-        fp.player_x = draw_player_x;
-        fp.player_y = draw_player_y;
-        fp.facing_left = facing_left;
-        fp.sheet_col = anim_state.sheet_col();
-        fp.sheet_row = anim_state.sheet_row();
-        fp.player_box_w = Player::WIDTH;
-        fp.player_box_h = Player::HEIGHT;
-        fp.enemy_atlas = enemy_atlas;
-        fp.enemies = &enemy_sprites;
-        fp.arrows = &arrow_sprites;
-        fp.body_atlas = body_atlas;
-        fp.bodies = &body_sprites;
-        fp.spray = &spray_drops;
-        fp.light = lit_frame ? nullptr : &view.targets().light;
-        fp.light_texture = view.targets().light_texture;
-
-        // Where the backdrop is exactly the painting. Per frame, because a standing
-        // anchor depends on the viewport, which the display mode can change under a
-        // loaded scene; a corner-anchored set (the bg_valley family) is the painting at the
-        // world's top-left, which is an anchor of (0, 0).
-        if (view.backdrop_anchor() == backdrop_set::Anchor::Standing)
-            present::stand_backdrop_anchor(view.backdrop(), fp.padded_w, fp.padded_h, session.world_w(),
-                                           session.world_h());
         // Wall clock, for drifting clouds and rippling water. Render-only; see
-        // Params::time_s. Not wrapped: any wrap period that is not a whole number of
-        // cloud tiles makes the clouds jump at the wrap, and a float second count
-        // still resolves a millisecond after a day of play.
-        fp.time_s = static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
-        // The lit frame's numbers before the frame code draws: the backdrop's fog
-        // is applied as each layer goes down. The cell pack's window is the
-        // camera's view, placed on screen where frame::draw_cells puts the cells.
-        // Weather and grain run on the simulation's step count, never the clock.
-        lit::LitFrame lf;
-        if (lit_frame) {
-            mood::fill_lit(view.mood(), lf);
-            lf.origin_x = view.camera().view_x();
-            lf.origin_y = view.camera().view_y();
-            lf.screen_x = -view.camera().frac_x() * static_cast<float>(view.camera().scale());
-            lf.screen_y = -view.camera().frac_y() * static_cast<float>(view.camera().scale());
-            lf.scale = view.camera().scale();
-            lf.time_s = fp.time_s;
-            lf.step = run.grid.steps();
-            present::lure_lights(run, alpha, lure_lights);
-            lit::append_lights(lf, lure_lights.data(), lure_lights.size());
-
-            // The cells' look (R4a/R4b): the mood's material lines, anchored to
-            // the pack's window, animated by the steps taken -- not the wall
-            // clock, so a paused world's water stands still. Handed over before
-            // the lit frame opens, because the cells draw during compose.
-            lit::CellLook look;
-            mood::fill_cell_look(view.mood(), look);
-            look.origin_x = view.camera().view_x();
-            look.origin_y = view.camera().view_y();
-            look.step = session.steps_taken();
-            display.gl->set_cell_look(look);
-            display.gl->begin_lit_frame();
-            display.gl->set_fog(lf);
-        }
-        frame::compose(canvas, fp);
-        if (lit_frame) {
-            if (!display.gl->resolve_lit(lf) && !lit_failure_reported) {
-                std::fprintf(stderr, "WARNING: the lit frame failed (%s); drawing it unlit.\n",
-                             display.gl->error());
-                lit_failure_reported = true;
-            }
-        }
+        // frame::Params::time_s. Not wrapped: any wrap period that is not a whole
+        // number of cloud tiles makes the clouds jump at the wrap, and a float second
+        // count still resolves a millisecond after a day of play.
+        const float time_s =
+            static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
+        view.draw_world(session, alpha, time_s, !debug.free_camera);
 
         // --- the screen-space layer ---
         //
@@ -1219,7 +916,7 @@ int main(int argc, char* argv[]) {
         }
         // GL only, with the inspector: what each pass of the lit frame cost on
         // the GPU two frames ago (gpu::Pipeline's timers never stall a frame).
-        if (debug.inspector && display.gl && lit_frame) {
+        if (debug.inspector && display.gl && view.lit()) {
             float ms[gpu::Pipeline::TIMER_COUNT];
             display.gl->gpu_ms(ms, false);
             std::string line = "GPU MS";
@@ -1281,9 +978,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    canvas.destroy_texture(player_tex);
-    canvas.destroy_texture(enemy_atlas);
-    canvas.destroy_texture(body_atlas);
     view_owner.reset();
     shell::close_display(display);
     SDL_Quit();

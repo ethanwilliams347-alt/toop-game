@@ -5,11 +5,15 @@
 #include "game/camera.h"
 #include "game/display.h"
 #include "game/scene_activation.h"
+#include "game/session.h"
 #include "physics/grid.h"
 #include "render/backdrop_set.h"
 #include "render/canvas.h"
+#include "render/cell_pack.h"
 #include "render/frame.h"
+#include "render/lit_frame.h"
 #include "render/mood.h"
+#include "render/player_anim.h"
 #include "scene/props.h"
 #include "scene/scene_list.h"
 #include "scene/sprites.h"
@@ -22,7 +26,8 @@ class GlCanvas;
 namespace shell {
 
 // Everything the world is drawn with, and the drawing of it: the render targets,
-// the camera, the scene's backdrop, mood and props.
+// the camera, the scene's backdrop, mood and props, the player's walk cycle and
+// the sprites the enemies and loose bodies are painted into.
 //
 // Why a type. All of it used to be locals of main(), so the only true frame --
 // the player, the enemies, the props and the HUD over a lit world -- was the one
@@ -71,14 +76,39 @@ public:
     void set_mood(const mood::Mood& mood) { mood_ = mood; }
     bool toggle_mood_light() { return mood_light_ = !mood_light_; }
 
-    // What main() still draws with, until the drawing moves here too.
-    RenderTargets& targets() { return targets_; }
-    frame::Backdrop& backdrop() { return backdrop_; }
-    backdrop_set::Anchor backdrop_anchor() const { return backdrop_anchor_; }
-    const mood::Mood& mood() const { return mood_; }
-    bool mood_light() const { return mood_light_; }
-    const std::vector<frame::Prop>& props() const { return props_; }
-    const SpriteManifest& sprites() const { return sprites_; }
+    // --- the figure ---
+    //
+    // The player's walk cycle and facing. Here and not in the simulation because
+    // they are presentation: state on the body would be state the determinism
+    // tests had to account for.
+
+    // Starts the walk cycle over, for a world that has been rebuilt.
+    void reset_player() { anim_ = player_anim::State{}; }
+    // Which way the figure faces: the last direction actually pressed, so a player
+    // standing still keeps facing where they were going. Per sample of the keys
+    // and not per step, so that it answers a key while the world is paused.
+    void face(const Input& input) {
+        if (input.left != input.right) facing_left_ = input.left;
+    }
+    // The walk cycle's half of a step: once after every Session::step or replay,
+    // and nowhere else. Not inside Session, which src/game/ keeps free of drawing.
+    void after_step(const Session& session);
+
+    // --- drawing ---
+
+    // The world as `session` stands, `alpha` of the way from the step before last
+    // to the last. `time_s` drives what drifts and ripples and nothing else; the
+    // game hands over the clock, a capture a count of steps. `follow_player`
+    // re-aims the camera at the drawn player first; otherwise it is left where
+    // camera() was put.
+    //
+    // Drawing changes nothing it draws from, so the same call twice is the same
+    // frame. False if the lit pass failed and the world went down unlit, which is
+    // also reported, once.
+    bool draw_world(const Session& session, float alpha, float time_s, bool follow_player);
+
+    // Whether the last frame went through the GL light pipeline.
+    bool lit() const { return lit_; }
 
 private:
     gfx::Texture prop_texture(const std::string& sprite);
@@ -116,6 +146,36 @@ private:
     std::vector<int> prop_w_;
     // What is drawn: the records that loaded and found ground. Borrows textures.
     std::vector<frame::Prop> props_;
+
+    gfx::Texture player_tex_;
+    player_anim::State anim_;
+    bool facing_left_ = false;
+    // after_step calls, against Session::steps_taken: a driver that steps without
+    // the animation would otherwise show as an art problem.
+    uint32_t ticks_ = 0;
+    bool ticks_reported_ = false;
+
+    // The enemies' and the loose bodies' pictures, painted every frame by
+    // src/present/ into a buffer its texture mirrors. The rest of this is scratch
+    // kept between frames so that drawing one does not allocate it again.
+    gfx::Texture enemy_atlas_;
+    std::vector<uint32_t> enemy_atlas_pixels_;
+    std::vector<frame::EnemySprite> enemy_sprites_;
+    std::vector<frame::ArrowSprite> arrow_sprites_;
+    std::vector<lit::PointLight> lure_lights_;
+    gfx::Texture body_atlas_;
+    std::vector<uint32_t> body_atlas_pixels_;
+    std::vector<frame::BodySprite> body_sprites_;
+    std::vector<frame::HiddenCell> body_hidden_;
+    std::vector<frame::SprayDrop> spray_drops_;
+    // For the cell upload when the window reaches past the grid.
+    std::vector<uint32_t> cell_window_;
+    // The same window as per-cell material data, for cells.frag. GL only: the SDL
+    // renderer has no shader to read it.
+    cell_pack::CellPack cell_material_;
+
+    bool lit_ = false;
+    bool lit_failure_reported_ = false;  // once, not sixty times a second
 };
 
 }  // namespace shell
