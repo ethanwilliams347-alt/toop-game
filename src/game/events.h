@@ -43,6 +43,17 @@ struct Event {
         // A blow threw the player (Player::knock).
         Knocked,         // x, y: the body's centre; a: the throw's sideways speed,
                          //       whole cells/second, signed; b: species index
+
+        // What the world did by itself: Grid's notes (physics/world_note.h, which
+        // says what each counts as one of), copied over by Run::step. In all five,
+        // a: how much, in the note's own units; b: the ElementType it was.
+        PieceLoosed,
+        PieceLanded,
+        Splash,
+        Ignite,
+        Douse,
+
+        Count  // not an event
     };
     Kind kind;
     int x = 0;
@@ -54,8 +65,9 @@ struct Event {
 class EventLog {
 public:
     // Every arrow can hit or stick once a step and the bow can loose one; every
-    // enemy can die, wind up and slam; the player gets a handful. Rounded up well
-    // past the sum of the pools (48 arrows, 24 enemies), so `dropped` stays 0.
+    // enemy can die, wind up and slam; the player gets a handful; and the world has
+    // Grid::NOTE_CAPACITY. Past the sum of the pools, which run.cpp asserts, so
+    // `dropped` stays 0.
     static constexpr int CAPACITY = 256;
 
     void clear() {

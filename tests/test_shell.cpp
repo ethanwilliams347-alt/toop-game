@@ -240,6 +240,7 @@ void test_menu_values() {
     press(s, menu::Key::Left, o);
     check("the VSync row toggles", !s.pending.vsync);
     press(s, menu::Key::Next, o);
+    press(s, menu::Key::Next, o);  // past the shake, which test_menu_view steps
     press(s, menu::Key::Right, o);
     check("the renderer row toggles", s.pending.renderer == RendererChoice::Gl);
     press(s, menu::Key::Next, o);
@@ -457,15 +458,16 @@ void test_menu_view() {
     menu::State s;
     menu::open(s, windowed_1080());
     menu::View v = menu::view(s, o, RendererChoice::Sdl, 10);
-    check("six rows, in order", v.rows.size() == 6 && v.rows[0].label == "DISPLAY" &&
-                                    v.rows[1].label == "RESOLUTION" && v.rows[2].label == "VSYNC" &&
-                                    v.rows[3].label == "RENDERER" && v.rows[4].label == "APPLY" &&
-                                    v.rows[5].label == "QUIT");
-    if (v.rows.size() != 6) return;
+    check("seven rows, in order", v.rows.size() == 7 && v.rows[0].label == "DISPLAY" &&
+                                      v.rows[1].label == "RESOLUTION" &&
+                                      v.rows[2].label == "VSYNC" && v.rows[3].label == "SHAKE" &&
+                                      v.rows[4].label == "RENDERER" && v.rows[5].label == "APPLY" &&
+                                      v.rows[6].label == "QUIT");
+    if (v.rows.size() != 7) return;
     check("the resolution says how many cells it shows at the scene's scale",
           v.rows[1].value == "1920X1080" && v.rows[1].note == "192X108 CELLS", v.rows[1].note);
     check("nothing pending: nothing amber, apply greyed",
-          !v.rows[0].changed && !v.rows[1].changed && !v.rows[4].enabled);
+          !v.rows[0].changed && !v.rows[1].changed && !v.rows[5].enabled);
     check("the cursor's row is the selected one", v.rows[0].selected && !v.rows[1].selected);
     check("the key help is the footer while nothing waits", !v.confirming && !v.footer.empty());
 
@@ -473,17 +475,25 @@ void test_menu_view() {
     press(s, menu::Key::Right, o);
     v = menu::view(s, o, RendererChoice::Sdl, 10);
     check("a pending value is marked changed, and apply lights up",
-          v.rows[1].changed && v.rows[4].enabled);
+          v.rows[1].changed && v.rows[5].enabled);
     check("at the top of a cut-short window list, it says why it stops",
           v.rows[1].note.find("LARGEST THAT FITS") != std::string::npos, v.rows[1].note);
+
+    s.cursor = static_cast<int>(menu::Row::Shake);
+    press(s, menu::Key::Left, o);
+    v = menu::view(s, o, RendererChoice::Sdl, 10);
+    check("the shake steps down from full",
+          v.rows[3].value == "LOW" && v.rows[3].changed && s.pending.shake == Shake::Low);
+    press(s, menu::Key::Left, o);
+    check("...to off", s.pending.shake == Shake::Off && shake_share(s.pending.shake) == 0.0f);
 
     s.cursor = static_cast<int>(menu::Row::Renderer);
     press(s, menu::Key::Right, o);
     v = menu::view(s, o, RendererChoice::Sdl, 10);
     check("a renderer other than the one drawing says it waits for a restart",
-          v.rows[3].value == "OPENGL" && v.rows[3].note == "ON RESTART");
+          v.rows[4].value == "OPENGL" && v.rows[4].note == "ON RESTART");
     v = menu::view(s, o, RendererChoice::Gl, 10);
-    check("...and says nothing when it is the one drawing", v.rows[3].note.empty());
+    check("...and says nothing when it is the one drawing", v.rows[4].note.empty());
 
     menu::open(s, DisplaySettings{WindowMode::Borderless, {2560, 1440}, true, RendererChoice::Sdl});
     v = menu::view(s, o, RendererChoice::Sdl, 10);

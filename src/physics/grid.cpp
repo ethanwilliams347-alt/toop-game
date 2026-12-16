@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -63,6 +64,8 @@ Grid::Grid(int width, int height, uint64_t seed) : width(width), height(height),
     chunk_current.resize(chunks_x * chunks_y);
     chunk_next.resize(chunks_x * chunks_y);
     chunk_warm.assign(static_cast<size_t>(chunks_x) * chunks_y, 0);
+    chunk_ignited.assign(static_cast<size_t>(chunks_x) * chunks_y, 0);
+    chunk_doused.assign(static_cast<size_t>(chunks_x) * chunks_y, 0);
     // Both start empty: a world of nothing but Empty has nothing to simulate.
 
     support_visit.resize(width * height, 0);
@@ -142,6 +145,10 @@ void Grid::reset(uint64_t seed) {
     std::fill(chunk_current.begin(), chunk_current.end(), DirtyRect{});
     std::fill(chunk_next.begin(), chunk_next.end(), DirtyRect{});
     std::fill(chunk_warm.begin(), chunk_warm.end(), uint8_t{0});
+    std::fill(chunk_ignited.begin(), chunk_ignited.end(), uint64_t{0});
+    std::fill(chunk_doused.begin(), chunk_doused.end(), uint64_t{0});
+    notes_used = 0;
+    notes_lost = 0;
     sweep_chunk = -1;
     sweep_warm = true;
 
@@ -286,6 +293,60 @@ void Grid::note_warm(int x, int y) {
             // walking turns warm partway through.
             if (c == sweep_chunk) sweep_warm = true;
         }
+    }
+}
+
+void Grid::note(WorldNote::Kind kind, ElementType material, int x, int y, int64_t amount) {
+    const auto narrow = [](int64_t v) { return static_cast<int>(std::min<int64_t>(v, INT32_MAX)); };
+    WorldNote* join = nullptr;
+    for (int i = 0; i < notes_used; ++i) {
+        WorldNote& n = notes[static_cast<size_t>(i)];
+        if (n.kind != kind) continue;
+        if (n.x / CHUNK_SIZE == x / CHUNK_SIZE && n.y / CHUNK_SIZE == y / CHUNK_SIZE) {
+            join = &n;
+            break;
+        }
+        if (notes_used == NOTE_CAPACITY) join = &n;  // no room: the last of its kind
+    }
+    if (!join) {
+        if (notes_used == NOTE_CAPACITY) {
+            ++notes_lost;
+            return;
+        }
+        notes[static_cast<size_t>(notes_used++)] = WorldNote{kind, material, x, y, narrow(amount)};
+        return;
+    }
+    // It stays where the larger part of it is.
+    if (amount > join->amount) {
+        join->material = material;
+        join->x = x;
+        join->y = y;
+    }
+    join->amount = narrow(join->amount + amount);
+}
+
+void Grid::note_fire(WorldNote::Kind kind, std::vector<uint64_t>& clock, ElementType material,
+                     int x, int y) {
+    const int cx = x / CHUNK_SIZE, cy = y / CHUNK_SIZE;
+    bool going = false;
+    for (int ny = std::max(0, cy - 1); ny <= std::min(chunks_y - 1, cy + 1); ++ny)
+        for (int nx = std::max(0, cx - 1); nx <= std::min(chunks_x - 1, cx + 1); ++nx) {
+            const uint64_t last = clock[static_cast<size_t>(ny) * chunks_x + nx];
+            going |= last != 0 && step_count - last <= FIRE_QUIET_STEPS;
+        }
+    clock[static_cast<size_t>(cy) * chunks_x + cx] = step_count;
+    if (!going) {
+        note(kind, material, x, y, 1);
+        return;
+    }
+    // More of one that began on this step counts towards its size.
+    for (int i = 0; i < notes_used; ++i) {
+        WorldNote& n = notes[static_cast<size_t>(i)];
+        if (n.kind != kind || std::abs(n.x / CHUNK_SIZE - cx) > 1 ||
+            std::abs(n.y / CHUNK_SIZE - cy) > 1)
+            continue;
+        ++n.amount;
+        return;
     }
 }
 
@@ -1980,6 +2041,7 @@ bool Grid::try_react(int x, int y) {
             const bool same_structure = is_structural(cell.type) && is_structural(r.result);
             const uint8_t tag = cell.piece_tag;
             const uint8_t fall_clock = cell.ticks;
+            const ElementType was = cell.type;
 
             set_element(x, y, r.result);
             if (hand_over) {
@@ -1990,6 +2052,10 @@ bool Grid::try_react(int x, int y) {
                 cells[idx].piece_tag = tag;
                 cells[idx].ticks = fall_clock;
             }
+            if (is_ignition(r))
+                note_fire(WorldNote::Kind::Ignite, chunk_ignited, was, x, y);
+            else if (was == ElementType::Fire)
+                note_fire(WorldNote::Kind::Douse, chunk_doused, r.catalyst, x, y);
             return true;
         }
         return false;  // first eligible row commits the cell for this frame, win or lose
@@ -2260,6 +2326,8 @@ void Grid::update() {
     // deliberately does not sit next to ++frame_tag further down -- that one has to
     // stay below resolve_support(), and the two counters answer different questions.
     ++step_count;
+    notes_used = 0;
+    notes_lost = 0;
 
     // Before the sweep and before the chunk swap, so the cells a falling piece
     // vacates land in the bounds that are about to be simulated -- whatever was

@@ -1,7 +1,7 @@
 # Roadmap: one connected world
 
-Written 2026-12-15 against `playtest-2` @ `6c93ab1`. This is the brief for the
-autonomous sessions that follow. Project rules are in [CLAUDE.md](CLAUDE.md) and the
+Written 2026-12-15; updated the same day after the first session. This is the brief for
+the autonomous sessions that follow. Project rules are in [CLAUDE.md](CLAUDE.md) and the
 map is [ARCHITECTURE.md](ARCHITECTURE.md); neither is repeated here.
 
 ## What "unified" means here
@@ -9,10 +9,10 @@ map is [ARCHITECTURE.md](ARCHITECTURE.md); neither is repeated here.
 **Every fact about the world is stated once, in the simulation. The picture, the
 sound, the camera and the tests all read that one fact.**
 
-Today the two halves are each good and barely talk to each other. Rain is drawn but
-doesn't wet anything. The simulation writes down what happened every step and nobody
-reads it. A wooden wall is textured, rimmed wood until it breaks off, then it's a flat
-sprite until it lands.
+When this was written the two halves were each good and barely talked to each other. Rain
+is still only drawn: it doesn't wet anything. The first session connected two things: the
+world now reports what happened and the camera and dust answer it, and a piece of wall
+stays the same wall while it falls.
 
 Story, setting and characters stay out of this on purpose. The work is to build the
 places where they will plug in, not to guess what they are.
@@ -32,10 +32,11 @@ engine is unified, and nothing in it depends on the story.
 
 ## Where things stand
 
-- Release build clean, 28/28 tests pass (2026-12-15).
-- PR #32 is merged. The raft-bob and water-colour fixes passed their playtest and land
-  with this file.
-- `grid_bench --focus` baseline on `6c93ab1`, placement on, 5 reps:
+- Release build clean, 31/31 tests pass, and the same 31 under ASan (2026-12-15).
+- Stages 0 and 1 and items 4, 8 and 9 are on `main`. Shake, dust and the falling-piece look
+  are waiting on a playtest ([PLAYTEST.md](PLAYTEST.md), local).
+- `grid_bench --focus` baseline from before the first session, placement on, 5 reps. Nothing
+  since has moved a row beyond its code-layout band:
 
 | Row | Median | Spread |
 |---|---|---|
@@ -50,7 +51,8 @@ pouring across the whole world, a step costs about **1.1 ms** at `bg_tarn`'s siz
 
 ## What the audit found
 
-Checked by running something, or by reading the exact lines:
+Checked by running something, or by reading the exact lines. This is the state before the
+first session; the plan below says what has been fixed:
 
 | Finding | Where |
 |---|---|
@@ -85,8 +87,9 @@ Each line is about one PR. Stages are in order because each one protects the nex
 Done: PR #32, the raft bob and the water palette, with `FORMAT_VERSION` 15 covering the
 four bumps that were missed.
 
-### Stage 1 -- Make autonomy trustworthy
-An agent can only be left alone if it can see and replay the real game.
+### Stage 1 -- Make autonomy trustworthy (done: PRs #34, #35, #36)
+An agent can only be left alone if it can see and replay the real game. Now it can:
+`replay_test` guards behaviour and `replay_shot` draws the true frame headlessly.
 1. **Missed wake-up fix.** Regression test: sweep sleep lengths 1-1100 over a plugged
    shaft. Candidate: when a sleeping chunk wakes, keep its rect one extra step. Avoid
    extra work in `step_cell`, the hottest path. Bump `FORMAT_VERSION`.
@@ -98,7 +101,7 @@ An agent can only be left alone if it can see and replay the real game.
    replaces `preview_frame`, which draws none of those.
 
 ### Stage 2 -- One matter
-4. **Pieces stay themselves.** Loose bodies and spray use the same material shading as
+4. **Pieces stay themselves.** Done, PR #37. Loose bodies and spray use the same material shading as
    cells. Proof: a slab drawn as cells and as an unrotated body match.
 5. **One look table.** `src/render/material_look.h`, constexpr, one row per material
    (shading class, emission, heat response). Shaders get flags as uniforms and stop
@@ -108,10 +111,10 @@ An agent can only be left alone if it can see and replay the real game.
 7. **Lifetimes as table columns,** so smoke or ash becomes a row, not a branch.
 
 ### Stage 3 -- One set of consequences
-8. **World events.** Collapse, landing, splash, ignition, dousing. Merged per chunk and
+8. **World events.** Done. Collapse, landing, splash, ignition, dousing. Merged per chunk and
    capped, output only.
-9. **Feedback table.** `src/present/feedback.*`: one row per event giving shake, flash,
-   particles, hold and sound. Shake moves a drawing copy of the camera, never the one
+9. **Feedback table.** Done for shake and particles; sound and hold are each a column to
+   add. `src/present/feedback.*`: one row per event. Shake moves a drawing copy of the camera, never the one
    the cursor aims with.
 10. **Audio foundation.** SDL2's own audio device, a pure mixer tested on buffers,
     synthesised placeholder sounds. A missing device means silence, not an error.
@@ -148,8 +151,10 @@ An agent can only be left alone if it can see and replay the real game.
 
 - **Cap:** at most 5 PRs, then stop with a report of what changed, what is untested and
   what is blocked.
-- **First session:** items 1, 2, 3, 4 and 8+9 (shake and particles, no sound). Three that
-  make the work checkable, two that can be seen and felt.
+- **First session:** done. Items 1, 2, 3, 4 and 8+9.
+- **Second session, proposed:** 5 (one look table), 6 (visible heat), 12 (the environment
+  record), 13 (rain that matters), 10 (audio foundation). After those, every clause of the
+  proof scene except the lamp's shadow (15) works.
 - **Parallelism:** agents design, read and review in parallel; one writer at a time,
   because there is one checkout and one `build/`. Subagents: opus, low effort.
 - **Gates for every PR:** the rules in CLAUDE.md, plus `replay_test` once it exists. A
@@ -173,5 +178,5 @@ An agent can only be left alone if it can see and replay the real game.
 
 ## To start
 
-> Read ROADMAP.md and check it against git. Run the first session: at most 5 PRs, stop
+> Read ROADMAP.md and check it against git. Run the second session: at most 5 PRs, stop
 > with a report. Use subagents.

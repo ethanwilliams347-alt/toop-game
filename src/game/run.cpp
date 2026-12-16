@@ -1,5 +1,28 @@
 #include "run.h"
 
+namespace {
+
+// What each kind of note is called as an event.
+Event::Kind event_of(WorldNote::Kind kind) {
+    switch (kind) {
+        case WorldNote::Kind::PieceLoosed: return Event::Kind::PieceLoosed;
+        case WorldNote::Kind::PieceLanded: return Event::Kind::PieceLanded;
+        case WorldNote::Kind::Splash:      return Event::Kind::Splash;
+        case WorldNote::Kind::Ignite:      return Event::Kind::Ignite;
+        case WorldNote::Kind::Douse:       break;
+    }
+    return Event::Kind::Douse;
+}
+
+// The most one step can report, so EventLog::dropped() stays 0: every arrow
+// ending, five things about each enemy (killed, winding up or slamming, struck, and
+// hurting and throwing the player), the world's notes, and a handful for the player.
+static_assert(EventLog::CAPACITY >=
+                  Quiver::CAPACITY + 5 * Run::MAX_ENEMIES + Grid::NOTE_CAPACITY + 8,
+              "a step could report more than EventLog holds");
+
+}  // namespace
+
 Run::Run(int width, int height, uint64_t seed)
     : grid(width, height, seed)
     , player(width / 2, height / 4)
@@ -111,6 +134,10 @@ void Run::step(const Input& input) {
     }
 
     grid.update();
+    for (int i = 0; i < grid.note_count(); ++i) {
+        const WorldNote& n = grid.world_note(i);
+        events_.push(Event{event_of(n.kind), n.x, n.y, n.amount, static_cast<int>(n.material)});
+    }
 
     // After the grid, so the player collides against the world as it now is rather
     // than as it was a step ago. Player::update() takes its own PlayerInput, built

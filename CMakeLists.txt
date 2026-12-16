@@ -211,6 +211,7 @@ target_link_libraries(slop_frame PUBLIC SDL2-static)
 # types, and frame.h includes SDL.h.
 set(PRESENT_SOURCES
     src/present/present.cpp
+    src/present/feedback.cpp
 )
 add_library(slop_present OBJECT ${PRESENT_SOURCES})
 target_include_directories(slop_present PUBLIC src)
@@ -357,12 +358,19 @@ if(BUILD_TESTING)
     target_link_libraries(run_test PRIVATE slop_engine)
     add_test(NAME run_test COMMAND run_test)
 
+    # What the world says it did: how many of which note a scripted collapse, fire,
+    # flood or raft makes, and that a world at rest makes none.
+    add_executable(world_note_test tests/test_world_note.cpp)
+    target_include_directories(world_note_test PRIVATE src tests)
+    target_link_libraries(world_note_test PRIVATE slop_engine)
+    add_test(NAME world_note_test COMMAND world_note_test)
+
     # The step loop's no-allocation invariant, by counting: this executable
     # replaces global operator new, so it is its own target and links nothing
     # that would bring a second definition.
     add_executable(alloc_test tests/test_alloc.cpp)
     target_include_directories(alloc_test PRIVATE src tests)
-    target_link_libraries(alloc_test PRIVATE slop_engine)
+    target_link_libraries(alloc_test PRIVATE slop_engine slop_present SDL2-static)
     add_test(NAME alloc_test COMMAND alloc_test)
 
     # The debug tooling. Links only ENGINE_SOURCES because src/game/debug_view.h
@@ -501,6 +509,12 @@ if(BUILD_TESTING)
     target_include_directories(present_test PRIVATE src tests)
     target_link_libraries(present_test PRIVATE slop_engine slop_present SDL2-static)
     add_test(NAME present_test COMMAND present_test)
+
+    # The shake and the dust: how hard, how long, and that both end.
+    add_executable(feedback_test tests/test_feedback.cpp)
+    target_include_directories(feedback_test PRIVATE src tests)
+    target_link_libraries(feedback_test PRIVATE slop_engine slop_present SDL2-static)
+    add_test(NAME feedback_test COMMAND feedback_test)
 
     # The startup decisions: the terrain scans that plant the objective and the
     # props, and which display mode to open at. Every check in it used to run

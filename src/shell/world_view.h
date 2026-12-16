@@ -8,6 +8,7 @@
 #include "game/session.h"
 #include "game/settings_menu.h"
 #include "physics/grid.h"
+#include "present/feedback.h"
 #include "render/backdrop_set.h"
 #include "render/canvas.h"
 #include "render/cell_pack.h"
@@ -116,15 +117,25 @@ public:
 
     // Starts the walk cycle over, for a world that has been rebuilt.
     void reset_player() { anim_ = player_anim::State{}; }
+    // Drops the shake and the dust of a world that is gone.
+    void reset_feedback() { feedback_.reset(); }
     // Which way the figure faces: the last direction actually pressed, so a player
     // standing still keeps facing where they were going. Per sample of the keys
     // and not per step, so that it answers a key while the world is paused.
     void face(const Input& input) {
         if (input.left != input.right) facing_left_ = input.left;
     }
-    // The walk cycle's half of a step: once after every Session::step or replay,
+    // The drawing's half of a step -- the walk cycle, the shake and the dust, which
+    // read what the step reported before the next one clears it: once after every Session::step or replay,
     // and nowhere else. Not inside Session, which src/game/ keeps free of drawing.
-    void after_step(const Session& session);
+    //
+    // `follow_player` as draw_world takes it: a shake is felt from the player, or
+    // from the middle of a view that has been detached from them.
+    void after_step(const Session& session, bool follow_player);
+    // How much of the shake to draw, 0 to 1. The caller gives 0 whenever the world
+    // is not advancing: a shake is stepped by the world, so under a pause, a menu
+    // or the end of a run it would otherwise hold the view off its place.
+    void set_shake(float share) { shake_share_ = share; }
 
     // --- drawing ---
 
@@ -186,6 +197,8 @@ private:
     gfx::Texture player_tex_;
     player_anim::State anim_;
     bool facing_left_ = false;
+    present::Feedback feedback_;
+    float shake_share_ = 1.0f;
     // after_step calls, against Session::steps_taken: a driver that steps without
     // the animation would otherwise show as an art problem.
     uint32_t ticks_ = 0;

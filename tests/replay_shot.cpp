@@ -20,6 +20,7 @@
 //   view=stand   the middle of the world, at the height the player starts at
 //                (default: following the player, as the game does)
 //   hud=off      the world alone
+//   shake=off    the view where the camera is, for comparing two steps
 //
 // Every number in the picture comes from the step count -- the clock that drifts
 // the clouds is steps at 60 a second, and the frame rate reads a fixed 60 -- so
@@ -68,6 +69,7 @@ struct Options {
     enum class View { Player, At, Stand } view = View::Player;
     long view_x = 0, view_y = 0;
     bool hud = true;
+    bool shake = true;
 };
 
 bool whole(const char* text, char end_char, long& value, const char** rest) {
@@ -103,6 +105,8 @@ bool parse(int argc, char** argv, Options& o) {
                    whole(value.c_str(), '\0', o.step, &rest) && o.step >= 0) {
         } else if (a == "hud=off") {
             o.hud = false;
+        } else if (a == "shake=off") {
+            o.shake = false;
         } else if (parse_pair(a.c_str(), 'x', w, h) && w > 0 && h > 0) {
             o.w = static_cast<int>(w);
             o.h = static_cast<int>(h);
@@ -170,9 +174,12 @@ int shoot(const Options& o, gpu::GlCanvas& gl, const DisplayMode& size) {
         if (is_log) last = log.steps[static_cast<size_t>(i)];
         view.face(last);
         session->replay(last);
-        view.after_step(*session);
+        // Felt from the player wherever the shot is taken from: the camera is not
+        // aimed until the last step is done.
+        view.after_step(*session, true);
     }
 
+    view.set_shake(o.shake ? 1.0f : 0.0f);
     const Run& run = session->run();
     Camera& camera = view.camera();
     if (o.view == Options::View::At)
@@ -228,9 +235,10 @@ int shoot(const Options& o, gpu::GlCanvas& gl, const DisplayMode& size) {
 int main(int argc, char** argv) {
     Options o;
     if (!parse(argc, argv, o)) {
-        std::fprintf(stderr,
-                     "usage: replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off]\n"
-                     "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n");
+        std::fprintf(
+            stderr,
+            "usage: replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off] [shake=off]\n"
+            "                   [view=X,Y|view=stand] [mood=<path>|mood=legacy]\n");
         return 2;
     }
 

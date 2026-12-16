@@ -405,6 +405,7 @@ int main(int argc, char* argv[]) {
     // looking.
     auto reset_presentation = [&](bool new_scene) {
         view.reset_player();
+        view.reset_feedback();
         frame_pacer.accumulator = 0.0;
         if (new_scene && debug.free_camera) debug.attach_camera();
     };
@@ -828,7 +829,7 @@ int main(int argc, char* argv[]) {
         // that does, rather than losing the keypresses.
         auto take_step = [&]() {
             const Session::StepReport did = session.step(input);
-            view.after_step(session);
+            view.after_step(session, !debug.free_camera);
             if (did.recording_stopped)
                 std::fprintf(stderr,
                              "Session recording stopped at %d steps (half an hour); "
@@ -853,6 +854,12 @@ int main(int argc, char* argv[]) {
         // number of cloud tiles makes the clouds jump at the wrap, and a float second
         // count still resolves a millisecond after a day of play.
         const float time_s = static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
+        // Asked again and not reused from above: the steps just taken may have ended
+        // the run.
+        view.set_shake(pacer::world_advances(screen == Screen::Settings,
+                                             run.outcome() != Run::Outcome::Playing, debug.paused)
+                           ? shake_share(in_effect.shake)
+                           : 0.0f);
         view.draw_world(session, alpha, time_s, !debug.free_camera);
 
         // Everything over the world is UI: the facts this loop holds, for the view to

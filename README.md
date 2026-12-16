@@ -140,6 +140,8 @@ held `F9` writes one recording.
   monitor reports, from 1280x720 up. Borderless, always the desktop's size. The
   row also shows how many cells the size shows in the current scene.
 - **VSync:** on or off.
+- **Shake:** `OFF`, `LOW` or `FULL`: how much the view moves when something heavy
+  lands or hits you. The dust stays either way.
 - **Renderer:** `SDL` or `OPENGL`. This one takes effect the next time the game
   starts (the row says `ON RESTART` until then).
 - **Apply** and **Quit.**
@@ -161,10 +163,11 @@ display=borderless
 resolution=3440x1440
 vsync=on
 renderer=gl
+shake=full
 ```
 
 Any key left out keeps its default (windowed, the largest window that fits,
-VSync on, the OpenGL renderer, which falls back to SDL if
+VSync on, full shake, the OpenGL renderer, which falls back to SDL if
 the driver can't run it), and lines the game doesn't recognise are kept when
 it rewrites the file. An older file holding only `resolution=` still loads, as
 a window of that size. A stored window that no longer fits opens at the largest

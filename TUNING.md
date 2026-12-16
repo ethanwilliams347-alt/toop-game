@@ -218,6 +218,10 @@ what each scene does in numbers and pictures; run it after turning any of these.
 | `SETTLE_STEPS` | [present.h](src/present/present.h) | 10 | Steps over which a body's sprite eases onto the pose its cells will take. Shorter snaps; longer looks like sliding into place. Presentation only. |
 | `LOAD_SCAN` | [grid.h](src/physics/grid.h) | 48 | Tallest column of sand counted as load on a piece. Taller is a ceiling that holds itself. |
 | `BODY_MAX_STEPS` | [grid.h](src/physics/grid.h) | 1800 | Safety cap: a body still moving after this many steps is frozen where it is. |
+| `NOTE_MIN_MASS` | [grid.h](src/physics/grid.h) | 100 | Lightest body (in `weight` units) whose coming loose, landing or splashing is reported to the outside: 4 cells of stone, 17 of wood, 25 of charcoal. Lower and a burning beam's crumbs all raise dust. Reports only; the motion never reads it. |
+| `LAND_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 12 | Hits this close together are one landing, unless a later one is over twice as fast. Longer swallows a tumble's separate knocks. Reports only. |
+| `SPLASH_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 30 | The same for a body going into liquid. Reports only. |
+| `FIRE_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 120 | How long a place and its neighbours must go without anything catching before the next counts as a new fire. Dousing likewise. Reports only. |
 
 ---
 
@@ -269,6 +273,28 @@ factor moves together. The knobs are the camera and the motion.
 | Constant | Value | What it does |
 |---|---|---|
 | `Camera::VERTICAL_ANCHOR` | 0.80 | Viewport fraction where player sits vertically (0.5 is centered, 0.80 frames player in lower portion to emphasize sky and terrain). |
+
+---
+
+## Shake and dust
+
+[src/present/feedback.h](src/present/feedback.h)
+
+What the player feels when the world does something. One table, `REACTIONS_TO`,
+has a row per kind of event: shake, the size it starts at and the size it is
+full at, specks, their speed and their fall. Most rows are zero. The player's
+`SHAKE` setting scales the shake and not the dust. `feedback_test trace` prints
+the shake of a crate, a slab and a collapse, step by step.
+
+| Knob | File | Now | What it does |
+|---|---|---|---|
+| `REACTIONS_TO` | [feedback.h](src/present/feedback.h) | landing 0.50, splash 0.30, slam 0.35, knocked 0.25, hurt 0.20; the rest 0 | Trauma each event adds at full strength; the shake is its square. A landing is first felt at 500 (weight times cells a step) and full at 64000, on a log scale. |
+| `SHAKE_CELLS` | [feedback.h](src/present/feedback.h) | 1.5 cells | How far the view goes at a trauma of 1; half that sideways. A 70x6 slab moves it about a third of a cell. |
+| `TRAUMA_DECAY` | [feedback.h](src/present/feedback.h) | 1/40 a step | How fast a shake dies. A slab is over in a third of a second, the heaviest in two thirds. |
+| `SHAKE_STEPS` | [feedback.h](src/present/feedback.h) | 4 steps | Half a swing. Lower buzzes, higher sways. |
+| `FELT_WHOLE` | [feedback.h](src/present/feedback.h) | 40 cells | Nearer than this an event is felt whole. |
+| `FELT_NOT_AT_ALL` | [feedback.h](src/present/feedback.h) | 200 cells | Further than this it is not felt, and raises no dust. |
+| `DUST_GRAVITY` | [feedback.h](src/present/feedback.h) | 1/60 cell/step² | A thirteenth of a loose body's gravity, so dust hangs. |
 
 ---
 
@@ -669,3 +695,16 @@ Record adjustments to tuning parameters and their rationale here.
   the share falls with the square of how near the layer is to the world, so the
   mountains (depth about 0.7) take about 2%. The world, sprites and each lamp's
   own hot core are unchanged.
+- **2026-12-15 -- the world reports what it does** (`NOTE_MIN_MASS` 100,
+  `LAND_QUIET_STEPS` 12, `SPLASH_QUIET_STEPS` 30, `FIRE_QUIET_STEPS` 120, new). A
+  collapse, a landing, a splash and a fire each write one event for the frame to
+  react to. These decide what counts as one. A wooden beam burning from end to end
+  made 161 before the mass floor, most of them crumbs of charcoal, and 24
+  after. Nothing in the simulation reads them, so no movement changed.
+- **2026-12-15 -- landings are felt** (the "Shake and dust" section, new). Heavy
+  things coming down, a troll's slam and a hard hit now move the view, and a
+  landing raises a few specks of its own material. Measured at scale 8: a wooden
+  crate moves the view nothing, a 70x6 stone slab 2.6 pixels for a fifth of a
+  second, a dozen blocks together 12 for under a second. A shake starts upwards at
+  its full reach; with random directions the same slab came out at one pixel or
+  four depending on the step it fell on.

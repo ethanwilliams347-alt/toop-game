@@ -654,6 +654,7 @@ int main(int argc, char* argv[]) {
     menu::key(ms, menu::Key::Prev, false, offered);   // Apply
     menu::key(ms, menu::Key::Prev, false, offered);   // the renderer
     menu::key(ms, menu::Key::Right, false, offered);  // SDL -> OpenGL
+    menu::key(ms, menu::Key::Prev, false, offered);   // the shake
     menu::key(ms, menu::Key::Prev, false, offered);   // VSync
     menu::key(ms, menu::Key::Prev, false, offered);   // the resolution
     check("the menu fixture is mid-edit on the resolution row",
@@ -678,7 +679,7 @@ int main(int argc, char* argv[]) {
     // not a defect, but it is why the two numbers must always be reasoned about in
     // order: a moved OVERLAY_GOLDEN beside an unmoved GOLDEN is the only combination
     // that says the UI changed.
-    constexpr uint64_t OVERLAY_GOLDEN = 0xc957438103206e51ull;
+    constexpr uint64_t OVERLAY_GOLDEN = 0x25567c05a172ba48ull;
     char odetail[128];
     std::snprintf(odetail, sizeof(odetail), "got 0x%016llx, expected 0x%016llx",
                   static_cast<unsigned long long>(with_overlay),
@@ -779,7 +780,7 @@ int main(int argc, char* argv[]) {
             const std::string shot = dump_path(dump_dir, "settings_3440x1440.bmp");
             const uint64_t wide_hash = wide.draw(wp, dump_dir ? shot.c_str() : nullptr);
 
-            constexpr uint64_t WIDE_OVERLAY_GOLDEN = 0xbbc41c19f6878331ull;
+            constexpr uint64_t WIDE_OVERLAY_GOLDEN = 0x9122b3efc9c7a392ull;
             char wd[128];
             std::snprintf(wd, sizeof(wd), "got 0x%016llx, expected 0x%016llx",
                           static_cast<unsigned long long>(wide_hash),
