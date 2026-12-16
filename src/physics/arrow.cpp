@@ -160,15 +160,22 @@ int Quiver::update_arrows(Grid& grid, Enemy* enemies, int enemy_count) {
                     // the point can come out a cell beside them -- off the edge of
                     // a plank one cell thick. The nearest cell of the body, then,
                     // within a cell, in a fixed order.
-                    if (grid.body_at(a.x, a.y) != b) {
+                    const int in = grid.body_at(a.x, a.y);
+                    if (in != b) {
+                        bool found = false;
                         for (int k = 0; k < 8; ++k) {
                             constexpr int DX[8] = {0, -1, 1, 0, -1, 1, -1, 1};
                             constexpr int DY[8] = {1, 0, 0, -1, 1, 1, -1, -1};
                             if (grid.body_at(a.x + DX[k], a.y + DY[k]) != b) continue;
                             a.x += DX[k];
                             a.y += DY[k];
+                            found = true;
                             break;
                         }
+                        // None of it near, and another body here: the piece was cut
+                        // in two (Grid::split_body) and the arrow is in the part that
+                        // left under a tag of its own.
+                        if (!found && in >= 0) a.in_body = grid.body_id(in);
                     }
                 }
             }

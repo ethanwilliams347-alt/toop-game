@@ -117,7 +117,10 @@ namespace input_log {
 // 16: a cell woken after sleeping a multiple of 256 steps runs on the next step
 //    instead of being skipped for good (Grid::step_cell). Layout unchanged; a
 //    version-15 log replays into a different world where that happened.
-constexpr uint32_t FORMAT_VERSION = 16;
+// 17: a loose body cut, dug or burnt through is a body for each part
+//    (Grid::split_body) instead of one rigid one with a gap in it. Layout unchanged;
+//    a version-16 log replays into a different world from the first step one parts.
+constexpr uint32_t FORMAT_VERSION = 17;
 
 // The longest scene name a log stores. Scene names are short identifiers
 // (text_record::name_ok); the cap is what lets read() refuse a corrupt

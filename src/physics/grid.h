@@ -1449,6 +1449,10 @@ private:
     // Returns whether it started one.
     bool topple_if_unbalanced(int x, int y, bool in_flight);
 
+    // The index of one more live body, its fields whatever the last one to use the
+    // entry left. Can grow the pool, which moves every body in it.
+    int take_body_slot();
+
     // Turns `cells_of` into a body moving at (vx, vy). Gives it a fresh tag.
     // Returns its index in the pool.
     int start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy);
@@ -1457,6 +1461,18 @@ private:
     // cells are now, keeping its pose and the motion of every cell it still has.
     // Used when it starts and whenever fire or digging changes what it is made of.
     void weigh_body(Body& b, bool keep_motion);
+
+    // Body `i` has lost cells. If what is left is no longer in one piece, each part
+    // becomes a body of its own, moving as that part of the whole was. Without it, a
+    // beam cut, dug or burnt through in the air went on turning as one rigid body
+    // across the gap. Can grow the pool.
+    //
+    // Not with SPLIT_MAX_BODIES already moving: there are 255 tags, two bodies that
+    // share one own each other's cells, and a big fire has some 250 crumbs loose at
+    // once without this. The last tags are kept for pieces losing their support, which
+    // have no other answer; a part refused one only goes on moving with the rest.
+    static constexpr int SPLIT_MAX_BODIES = 192;
+    void split_body(int i);
 
     // Advances every body by one step. Runs after resolve_support() and before the
     // sweep, for the same reason that does.
