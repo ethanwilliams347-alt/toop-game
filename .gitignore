@@ -32,6 +32,8 @@ __pycache__/
 *.raw
 *.preview.png
 *.rec
+# ...except the ones replay_test replays.
+!/tests/fixtures/*.rec
 
 # Player settings generated at runtime
 /settings.txt

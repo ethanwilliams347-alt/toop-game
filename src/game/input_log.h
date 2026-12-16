@@ -171,6 +171,25 @@ uint64_t fingerprint(const Grid& grid);
 // grid fingerprint exactly and then replayed a different fight without a word.
 uint64_t fingerprint(const Run& run);
 
+// Everything in a Run that moves and is not a cell, folded onto `so_far`: the
+// player and its sub-cell remainder and velocity, the dig swing, every arrow and
+// enemy, every loose body's pose and velocity, every drop of spray, the kill
+// count and the outcome.
+//
+// fingerprint() sees none of the sub-cell state, so two runs can agree on it
+// while an arrow is already flying somewhere else. And it walks the whole grid,
+// so it is taken only now and then; this is cheap enough to fold in on every
+// step, which is how replay_test catches a difference that arose and healed
+// between two of its grid samples.
+//
+// Separate from the header's fingerprints rather than added to them, because
+// those are stored in every log: widening them would cost a FORMAT_VERSION and
+// every recording anyone has kept, to notice something the replay can notice
+// beside them. An enemy's velocity is not readable from outside it, and is seen
+// one step later as its remainder.
+inline constexpr uint64_t MOTION_START = 1469598103934665603ull;
+uint64_t motion_fingerprint(const Run& run, uint64_t so_far = MOTION_START);
+
 bool write(const char* path, const Log& log, std::string* error);
 bool read(const char* path, Log& log, std::string* error);
 

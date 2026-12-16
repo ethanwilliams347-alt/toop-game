@@ -1,0 +1,3 @@
+# Session logs are bytes. Said rather than left to git's guess, because
+# core.autocrlf would rewrite a short log that happened to look like text.
+*.rec binary

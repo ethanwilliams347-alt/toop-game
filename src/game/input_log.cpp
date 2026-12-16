@@ -105,6 +105,62 @@ uint64_t fingerprint(const Run& run) {
     return h;
 }
 
+uint64_t motion_fingerprint(const Run& run, uint64_t so_far) {
+    uint64_t h = so_far;
+    // Four bytes a value, where the grid's hash spends eight: every value here is
+    // an int or narrower, and this runs on every step of a replay.
+    auto mix = [&h](int v) {
+        const uint32_t u = static_cast<uint32_t>(v);
+        for (int i = 0; i < 4; ++i) {
+            h ^= (u >> (8 * i)) & 0xFF;
+            h *= 1099511628211ull;
+        }
+    };
+
+    const Player& p = run.player;
+    for (int v : {p.cell_x(), p.cell_y(), p.remainder_x(), p.remainder_y(), p.velocity_x(),
+                  p.velocity_y(), p.push_velocity(), p.carry_velocity_x(), p.submerged(),
+                  p.health(), p.is_on_ground() ? 1 : 0, p.is_riding() ? 1 : 0})
+        mix(v);
+    mix(run.dig_tool.swing_progress());
+    mix(run.kills());
+    mix(static_cast<int>(run.outcome()));
+    mix(run.snapped_poses() ? 1 : 0);
+
+    mix(run.quiver.is_ready() ? 1 : 0);
+    for (const Arrow& a : run.quiver.arrows()) {
+        mix(a.live ? 1 : 0);
+        if (!a.live) continue;
+        for (int v : {a.stuck ? 1 : 0, a.x, a.y, a.rem_x, a.rem_y, a.vel_x, a.vel_y, a.life,
+                      a.in_body, static_cast<int>(a.serial)})
+            mix(v);
+    }
+
+    for (const Enemy& e : run.enemies) {
+        mix(e.is_alive() ? species::index_of(e.species()) : -1);
+        if (!e.is_alive()) continue;
+        // The pose's bounds stand for the pose: every limb is inside them, and a
+        // limb that turns moves one of the four.
+        const rig::Box b = e.pose_bounds();
+        for (int v : {e.cell_x(), e.cell_y(), e.remainder_x(), e.remainder_y(), e.pixel_count(),
+                      e.facing_left() ? 1 : 0, e.is_chasing() ? 1 : 0, e.on_ground() ? 1 : 0,
+                      e.windup_left(), e.attack_recovery(), b.x0, b.y0, b.x1, b.y1})
+            mix(v);
+    }
+
+    mix(run.grid.tipping_count());
+    for (int i = 0; i < run.grid.tipping_count(); ++i) {
+        const Grid::BodyState b = run.grid.body_state(i);
+        for (int v : {b.x, b.y, b.vx, b.vy, b.theta, b.omega, b.cells, b.age, b.steps_to_sleep})
+            mix(v);
+    }
+    mix(static_cast<int>(run.grid.spray().size()));
+    for (const Grid::Spray& d : run.grid.spray())
+        for (int v : {d.x, d.y, d.vx, d.vy, static_cast<int>(d.mass), static_cast<int>(d.type)})
+            mix(v);
+    return h;
+}
+
 bool write(const char* path, const Log& log, std::string* error) {
     if (log.header.scene.size() > MAX_SCENE_NAME)
         return fail(error, std::string(path) + ": scene name '" + log.header.scene +
