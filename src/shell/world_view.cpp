@@ -428,6 +428,7 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         look.origin_y = camera_.view_y();
         look.step = session.steps_taken();
         gl_->set_cell_look(look);
+        present::tint_spray(look, spray_drops_);
         gl_->begin_lit_frame();
         gl_->set_fog(lf);
     }

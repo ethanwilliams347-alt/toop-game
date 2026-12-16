@@ -70,6 +70,7 @@ struct BodySprite {
 struct SprayDrop {
     float x, y;
     uint32_t color;
+    ElementType type = ElementType::Empty;  // what it is a drop of, for its tint
 };
 
 // One arrow: where its tip is, in world cells, and which way it points as a

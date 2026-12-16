@@ -106,6 +106,11 @@ void paint_bodies(const Run& run, float alpha, std::vector<uint32_t>& atlas,
 // holding that much liquid would be (Grid::pixel_of's rule).
 void paint_spray(const Run& run, float alpha, std::vector<frame::SprayDrop>& out);
 
+// The mood's tint for what each drop is made of, multiplied into its colour, so a
+// splash is the colour of the water it left. Call it in a lit frame only, with
+// the look the cells are given; a look that is off changes nothing.
+void tint_spray(const lit::CellLook& look, std::vector<frame::SprayDrop>& drops);
+
 // One sprite per arrow in flight or at rest, interpolated like the enemies but
 // never snapped: an arrow is never relocated, only moved.
 void arrows(const Run& run, float alpha, std::vector<frame::ArrowSprite>& out);

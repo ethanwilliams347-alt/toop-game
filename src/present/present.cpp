@@ -410,7 +410,21 @@ void paint_spray(const Run& run, float alpha, std::vector<frame::SprayDrop>& out
         const int m = d.mass < Grid::LIQUID_FULL ? d.mass : Grid::LIQUID_FULL;
         const uint32_t a =
             static_cast<uint32_t>(FLOOR_ALPHA + m * (255 - FLOOR_ALPHA) / Grid::LIQUID_FULL);
-        out.push_back({x, y, (a << 24) | (d.color & 0x00FFFFFFu)});
+        out.push_back({x, y, (a << 24) | (d.color & 0x00FFFFFFu), d.type});
+    }
+}
+
+void tint_spray(const lit::CellLook& look, std::vector<frame::SprayDrop>& drops) {
+    if (!look.on) return;
+    for (frame::SprayDrop& d : drops) {
+        const float* tint = look.tint[static_cast<size_t>(d.type)];
+        uint32_t c = d.color & 0xFF000000u;
+        for (int k = 0; k < 3; ++k) {
+            const int shift = 16 - 8 * k;
+            const float v = static_cast<float>((d.color >> shift) & 0xFFu) * tint[k];
+            c |= static_cast<uint32_t>(std::clamp(v, 0.0f, 255.0f) + 0.5f) << shift;
+        }
+        d.color = c;
     }
 }
 
