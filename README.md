@@ -21,7 +21,7 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\Release\grid_bench.exe
 ```
 
-- There are 28 test suites, one per concern: one per `tests/test_*.cpp`, plus
+- There are 29 test suites, one per concern: one per `tests/test_*.cpp`, plus
   `sdl_boundary_test`, which checks that the simulation never sees SDL
   (`ctest -N` lists them). All are headless except `gl_frame_test`, which needs
   an OpenGL 3.3 context and reports itself skipped without one.
@@ -31,15 +31,20 @@ ctest --test-dir build -C Release --output-on-failure
   `grid_bench --focus`, compare timings taken back to back in one sitting, and
   trust them only when the `placement:` line says `on`: without pinning to the
   fast cores, runs can differ by nearly 2x. Its replayed row needs a
-  `session.rec`; without one it prints "not run". Recordings are not actively
-  maintained (see below).
+  `session.rec`; without one it prints "not run". See below for how
+  far an old one can be trusted.
 
 ## Recordings
 
 `F9` saves the session so far to `session.rec`, which `grid_bench` replays.
-Recordings are not actively maintained: no change is checked against
-replaying a saved session. Before relying on recordings again, record a session,
-replay it, and confirm the replay matches.
+A recording stops loading when the log format's version moves, which a change to
+the simulation does, so an old `session.rec` is usually refused.
+
+`replay_test` replays three committed recordings (`tests/fixtures/replay_*.rec`,
+made from scripts in `tests/replay_fixtures.h`) and compares fingerprints along
+the way. A refactor has to leave them alone. After a change that was meant to
+alter the simulation, run `.\build\Release\replay_bless.exe all` from the repo
+root and commit what it rewrites.
 
 ## Manual check
 

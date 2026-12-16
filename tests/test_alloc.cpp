@@ -25,6 +25,7 @@
 #include <new>
 #include <string>
 #include "game/run.h"
+#include "game/session.h"
 #include "test_util.h"
 
 namespace {
@@ -151,6 +152,27 @@ Coverage run_pass(Run& run) {
     return c;
 }
 
+// The same inputs through Session, which is what the game steps: the recorder and
+// the command queue are on the step path too. A floor and the brush rather than
+// build()'s world, because a Session hands out only a const Run.
+long session_pass(Session& session) {
+    scene_list::SceneDef def;
+    def.name = "alloc";
+    scene_activation::Resolved size;
+    size.world_w = W;
+    size.world_h = H;
+    session.start(size, def, Scene{}, level_list::LevelDef{});
+    allocations.store(0);
+    counting.store(true);
+    for (int i = 0; i < STEPS; ++i) {
+        const Input in = input_for(i);
+        if (in.command.kind != Command::Kind::None) session.queue_command(in.command);
+        session.step(in);
+    }
+    counting.store(false);
+    return allocations.load();
+}
+
 }  // namespace
 
 int main() {
@@ -189,5 +211,15 @@ int main() {
           second.allocations == 0,
           std::to_string(second.allocations) + " allocations in " + std::to_string(STEPS) +
               " steps (the first pass made " + std::to_string(first.allocations) + ")");
+
+    const auto session = std::make_unique<Session>(SEED);
+    const long session_first = session_pass(*session);
+    const long session_second = session_pass(*session);
+    check("a Session records every step",
+          session->recording().steps.size() == static_cast<size_t>(STEPS));
+    check("...and runs the queued command", session->run().enemies_alive() > 0);
+    check("a Session step allocates nothing either, its recording included", session_second == 0,
+          std::to_string(session_second) + " allocations in " + std::to_string(STEPS) +
+              " steps (the first pass made " + std::to_string(session_first) + ")");
     return report();
 }
