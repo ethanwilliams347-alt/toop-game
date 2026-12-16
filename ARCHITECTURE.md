@@ -138,6 +138,8 @@ Arrows point from includer to included.
   `Material::weight`), solved with sequential impulses, friction and
   restitution against contacts read off the grid, buoyancy and drag in liquid,
   and the weight of what rests on it. Bodies wake and push pieces at rest.
+  A body cut, dug or burnt through becomes one body per part, each keeping the
+  motion it had (`split_body`).
   Poses are Paeth shears, so cells are permuted, never resampled; the body lives
   in the grid throughout. Also the balance check, which weighs a piece with
   everything resting on it.

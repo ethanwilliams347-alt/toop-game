@@ -1384,6 +1384,129 @@ int main() {
               g.body_near(ax, ay, ax, ay) && !g.body_near(50, 50, 52, 52));
     }
 
+    // --- a beam cut through in the air is two bodies from then on ---
+    // The cells a body loses were always taken off it, but nothing asked whether the
+    // rest still held together: the two halves went on turning as one rigid beam with
+    // a gap in it, and came to rest that way.
+    {
+        Grid g(160, 120);
+        fill(g, 0, 110, 159, 119, ElementType::Wall);
+        fill(g, 70, 60, 72, 109, ElementType::Wall);
+        fill(g, 50, 56, 119, 59, ElementType::Wood);
+        nudge(g, 85, 55);
+        for (int s = 0; s < 200 && (g.tipping_count() == 0 ||
+                                    std::abs(g.body_state(0).theta) < fx::from_ratio(1, 4));
+             ++s)
+            g.update();
+        check("a beam off its balance is one turning body", g.tipping_count() == 1);
+
+        const int whole = count_of(g, ElementType::Wood);
+        // A bite out of one end is not a cut, turned or not.
+        int end_x = -1, end_y = -1;
+        for (int x = 0; x < 160; ++x)
+            for (int y = 0; y < 110; ++y)
+                if (g.body_at(x, y) == 0) {
+                    end_x = x;
+                    end_y = y;
+                }
+        g.set_element(end_x, end_y, ElementType::Empty);
+        g.update();
+        check("losing a cell off the end leaves it one body", g.tipping_count() == 1);
+
+        // What the whole is doing, at a point in what will be each half.
+        const auto middle = [&](int x) {
+            int top = -1, bottom = -1;
+            for (int y = 0; y < 110; ++y)
+                if (g.body_at(x, y) >= 0) {
+                    if (top < 0) top = y;
+                    bottom = y;
+                }
+            return (top + bottom) / 2;
+        };
+        const int lx = 70, rx = 105, ly = middle(lx), ry = middle(rx);
+        const Grid::BodyMotion l0 = g.body_velocity_at(0, lx, ly);
+        const Grid::BodyMotion r0 = g.body_velocity_at(0, rx, ry);
+        const fx::v spin = g.body_state(0).omega;
+
+        for (int y = 0; y < 110; ++y)
+            for (int x = 88; x <= 91; ++x)
+                if (g.body_at(x, y) >= 0) g.set_element(x, y, ElementType::Empty);
+        const int left = count_of(g, ElementType::Wood);
+        g.update();
+        check("cut through, it is two", g.tipping_count() == 2,
+              std::to_string(g.tipping_count()) + " bodies");
+
+        const int l = g.body_at(lx, ly), r = g.body_at(rx, ry);
+        check("one each side of the cut", l >= 0 && r >= 0 && l != r);
+        if (l >= 0 && r >= 0 && l != r) {
+            check("every cell is in one or the other",
+                  g.body_state(l).cells + g.body_state(r).cells == left);
+            // A step of gravity is 13.5 cells a second, and the post is still under one
+            // of them; what must not happen is either starting again from rest. Sideways
+            // the point itself differs: it is a fixed place, and in that step the beam
+            // falls two cells past it while turning at three radians a second.
+            const Grid::BodyMotion l1 = g.body_velocity_at(l, lx, ly);
+            const Grid::BodyMotion r1 = g.body_velocity_at(r, rx, ry);
+            check("the free half keeps the speed that part of the beam had",
+                  std::abs(r1.vx - r0.vx) < fx::from_int(8) && r1.vy >= r0.vy &&
+                      r1.vy - r0.vy < fx::from_int(20),
+                  std::to_string(fx::to_float(r0.vy)) + " -> " +
+                      std::to_string(fx::to_float(r1.vy)));
+            check("and its spin", std::abs(g.body_state(r).omega - spin) < std::abs(spin) / 4 + 1,
+                  std::to_string(spin) + " -> " + std::to_string(g.body_state(r).omega));
+            check("the other has not been thrown",
+                  std::abs(l1.vy - l0.vy) < fx::from_int(40) && std::abs(l1.vx) < fx::from_int(60));
+        }
+        bool parted = false;
+        for (int s = 0; s < 600; ++s) {
+            g.update();
+            parted = parted || (g.tipping_count() == 2 &&
+                                std::abs(g.body_state(0).theta - g.body_state(1).theta) >
+                                    fx::from_ratio(1, 10));
+        }
+        check("and each goes its own way", parted);
+        check("no wood is lost", count_of(g, ElementType::Wood) == left && left < whole);
+        check("both come to rest", g.tipping_count() == 0);
+    }
+
+    // --- cut in several places at once ---
+    // And a corner is a join: two blocks touching only there are one piece at rest, and
+    // have to stay one when something else of theirs is lost.
+    {
+        Grid g(160, 160);
+        fill(g, 0, 150, 159, 159, ElementType::Wall);
+        fill(g, 40, 20, 99, 23, ElementType::Wall);
+        nudge(g, 60, 19);
+        step(g, 6);
+        check("a falling slab is one body", g.tipping_count() == 1);
+        for (const int x : {50, 65, 80})
+            for (int y = 0; y < 150; ++y) g.set_element(x, y, ElementType::Empty);
+        g.update();
+        check("cut in three places it is four", g.tipping_count() == 4,
+              std::to_string(g.tipping_count()) + " bodies");
+        int cells = 0;
+        for (int i = 0; i < g.tipping_count(); ++i) cells += g.body_state(i).cells;
+        check("with every cell of it among them", cells == 57 * 4, std::to_string(cells));
+
+        Grid c(80, 120);
+        fill(c, 0, 110, 79, 119, ElementType::Wall);
+        fill(c, 30, 20, 37, 27, ElementType::Wall);
+        fill(c, 38, 28, 45, 35, ElementType::Wall);
+        nudge(c, 33, 19);
+        step(c, 6);
+        check("two blocks joined at a corner fall as one", c.tipping_count() == 1);
+        int x0 = 80, y0 = 120;
+        for (int y = 0; y < 110; ++y)
+            for (int x = 0; x < 80; ++x)
+                if (c.body_at(x, y) >= 0 && (y < y0 || (y == y0 && x < x0))) {
+                    x0 = x;
+                    y0 = y;
+                }
+        c.set_element(x0, y0, ElementType::Empty);
+        c.update();
+        check("and still do with a cell gone", c.tipping_count() == 1);
+    }
+
     // --- terrain, open air, and a fluid refuse a push ---
     {
         Grid g(60, 40);

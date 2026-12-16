@@ -9,9 +9,11 @@
 // The chunk-awake query is here rather than in grid_test because it exists for
 // the inspector and its whole contract is the sentence the inspector prints.
 
+#include "game/camera.h"
 #include "game/debug_view.h"
 #include "physics/grid.h"
 #include "test_util.h"
+#include <cmath>
 #include <string>
 
 namespace {
@@ -105,30 +107,68 @@ int main() {
     // Camera::follow clamps away would leave the key dead on the way out -- the
     // stuck-key failure this clamp prevents, sat exactly where a free camera is
     // used, at the world's corners.
+    //
+    // Vertically the camera holds its centre VERTICAL_ANCHOR of the way down, so the
+    // range is lopsided: `top` from the world's top, the rest from its bottom.
     {
+        const float top = 271.0f * Camera::VERTICAL_ANCHOR;
+        const float bottom = 1080.0f - 271.0f + top;
         DebugView v;
 
         // Detaching next to a world edge, where the body spends much of its time
         // and where follow() is already clamping.
         v.detach_camera(20.0f, 20.0f, 481, 271, 1920, 1080);
         check("detaching near an edge lands where panning answers",
-              v.cam_x == 240.5f && v.cam_y == 135.5f,
+              v.cam_x == 240.5f && v.cam_y == top,
               std::to_string(v.cam_x) + " " + std::to_string(v.cam_y));
 
         v.pan(-5000.0f, -5000.0f, 481, 271, 1920, 1080);
-        check("panning stops where the view does, top-left",
-              v.cam_x == 240.5f && v.cam_y == 135.5f,
+        check("panning stops where the view does, top-left", v.cam_x == 240.5f && v.cam_y == top,
               std::to_string(v.cam_x) + " " + std::to_string(v.cam_y));
 
         v.pan(1.0f, 1.0f, 481, 271, 1920, 1080);
-        check("and the very next press moves it",
-              v.cam_x == 241.5f && v.cam_y == 136.5f,
+        check("and the very next press moves it", v.cam_x == 241.5f && v.cam_y == top + 1.0f,
               std::to_string(v.cam_x) + " " + std::to_string(v.cam_y));
 
         v.pan(5000.0f, 5000.0f, 481, 271, 1920, 1080);
         check("panning stops where the view does, bottom-right",
-              v.cam_x == 1679.5f && v.cam_y == 944.5f,
+              v.cam_x == 1679.5f && v.cam_y == bottom,
               std::to_string(v.cam_x) + " " + std::to_string(v.cam_y));
+    }
+
+    // The same promises, asked of the view the camera makes of the centre, which is
+    // what is on screen. The numbers are bg_tarn at 1080p with the player standing on
+    // its shore, where F used to jump the view up 34 rows and no amount of S brought
+    // the ground back.
+    {
+        constexpr int VW = 241, VH = 136, WW = 688, WH = 288;
+        Camera camera;
+        const auto view_of = [&](const DebugView& v) {
+            camera.follow(v.cam_x, v.cam_y, VW, VH, WW, WH);
+            return camera.view_fy();
+        };
+        for (const float y : {20.0f, 150.0f, 254.0f, 280.0f}) {
+            camera.follow(80.0f, y, VW, VH, WW, WH);
+            const float before_x = camera.view_fx(), before_y = camera.view_fy();
+            DebugView v;
+            v.detach_camera(80.0f, y, VW, VH, WW, WH);
+            const float after_y = view_of(v);
+            check("detaching does not move the view",
+                  std::fabs(after_y - before_y) < 0.001f && camera.view_fx() == before_x,
+                  "from row " + std::to_string(before_y) + " to " + std::to_string(after_y));
+        }
+        DebugView v;
+        v.detach_camera(80.0f, 254.0f, VW, VH, WW, WH);
+        v.pan(0.0f, 5000.0f, VW, VH, WW, WH);
+        check("panning down reaches the bottom of the world",
+              std::fabs(view_of(v) - static_cast<float>(WH - VH)) < 0.001f,
+              std::to_string(view_of(v)));
+        v.pan(0.0f, -1.0f, VW, VH, WW, WH);
+        check("and comes straight back up", view_of(v) < static_cast<float>(WH - VH) - 0.9f);
+        v.pan(0.0f, -5000.0f, VW, VH, WW, WH);
+        check("panning up reaches the top", view_of(v) == 0.0f);
+        v.pan(0.0f, 1.0f, VW, VH, WW, WH);
+        check("and comes straight back down", view_of(v) > 0.9f);
     }
 
     // An axis the view cannot scroll on at all. The camera is pinned there, so

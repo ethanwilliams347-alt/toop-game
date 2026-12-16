@@ -340,5 +340,42 @@ int main() {
               held && stuck && g.get_element(stuck->x, stuck->y).type == ElementType::Wood);
     }
 
+    // --- and where its part of the plank goes, when the plank is cut in two ---
+    // The arrow is in the short end, which is the part that leaves with a tag of its
+    // own, so the body it knew it was in is the one it is no longer touching.
+    {
+        Grid g(160, 160);
+        fill(g, 0, 150, 159, 159, ElementType::Wall);
+        fill(g, 66, 40, 68, 149, ElementType::Wall);
+        fill(g, 96, 40, 98, 149, ElementType::Wall);
+        fill(g, 62, 37, 101, 39, ElementType::Wood);
+        Quiver quiver;
+        quiver.update_bow(true, 20, 38, 100, 38);
+        const auto tick = [&] {
+            g.update();
+            quiver.update_arrows(g, nullptr, 0);
+        };
+        for (int i = 0; i < 30; ++i) tick();
+        const Arrow* stuck = nullptr;
+        for (const Arrow& a : quiver.arrows())
+            if (a.live && a.stuck) stuck = &a;
+        fill(g, 66, 40, 68, 149, ElementType::Empty);
+        fill(g, 96, 40, 98, 149, ElementType::Empty);
+        for (int i = 0; i < 8; ++i) tick();
+        check("the plank falls with the arrow in it", stuck && stuck->in_body != 0);
+        for (int y = 0; y < 150; ++y)
+            for (int x = 74; x <= 77; ++x)
+                if (g.body_at(x, y) >= 0) g.set_element(x, y, ElementType::Empty);
+        bool held = true;
+        for (int i = 0; i < 25; ++i) {
+            tick();
+            held = held && stuck && stuck->live && stuck->stuck;
+        }
+        check("cut in two, it is two bodies", g.tipping_count() == 2);
+        check("and the arrow goes with the end it is in",
+              held && stuck && g.body_at(stuck->x, stuck->y) >= 0 &&
+                  g.body_id(g.body_at(stuck->x, stuck->y)) == stuck->in_body);
+    }
+
     return report();
 }

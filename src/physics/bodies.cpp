@@ -447,7 +447,7 @@ bool Grid::topple_if_unbalanced(int x, int y, bool in_flight) {
 // Making and weighing bodies
 // ---------------------------------------------------------------------------
 
-int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
+int Grid::take_body_slot() {
     // A new pool entry only at a new high-water mark; after that, entries and the
     // vectors inside them are reused, so a world that keeps knocking things over
     // stops allocating once it has seen its busiest moment.
@@ -460,7 +460,11 @@ int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
         fresh.shape.reserve(MAX_SUPPORT_CELLS + 1);
         fresh.at.reserve(MAX_SUPPORT_CELLS + 1);
     }
-    const int i = tip_count++;
+    return tip_count++;
+}
+
+int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
+    const int i = take_body_slot();
     Body& b = tip_bodies[i];
 
     // Before the tag is taken: alloc_piece_tag refuses any tag a live body wears,
@@ -619,6 +623,97 @@ void Grid::weigh_body(Body& b, bool keep_motion) {
     b.k2 = k2;
     b.grip = grip / m;
     b.bounce = bounce / m;
+}
+
+void Grid::split_body(int i) {
+    // Walked in the shape's own frame and not on the grid, where the shears can
+    // pull a turned body's cells a diagonal apart that are still joined. Each cell is
+    // marked where it stood when the piece came loose (Body::home_x): those are
+    // distinct cells inside the world, so tip_visit has room for them. Corners count
+    // as joined, as they do to collect_piece, which is what made this one piece.
+    //
+    // Two marks for the whole call, so the wrap is taken before either (tip_move).
+    if (tip_epoch >= 254) {
+        std::fill(tip_visit.begin(), tip_visit.end(), uint8_t{0});
+        tip_epoch = 0;
+    }
+    const uint8_t here = ++tip_epoch;
+    const uint8_t reached = ++tip_epoch;
+    const int home_x = tip_bodies[i].home_x, home_y = tip_bodies[i].home_y;
+    const auto stood = [&](const BodyCell& c) { return get_index(home_x + c.x, home_y + c.y); };
+    for (const BodyCell& c : tip_bodies[i].shape) tip_visit[stood(c)] = here;
+
+    // One part comes off each time round, until what is left is all one part.
+    for (;;) {
+        const size_t whole = tip_bodies[i].shape.size();
+        tip_next.clear();
+        tip_next.push_back(stood(tip_bodies[i].shape.front()));
+        tip_visit[tip_next.front()] = reached;
+        for (size_t head = 0; head < tip_next.size(); ++head) {
+            const int cy = tip_next[head] / width;
+            const int cx = tip_next[head] - cy * width;
+            for (int d = 0; d < 8; ++d) {
+                const int nx = cx + NEIGHBOUR_DX[d], ny = cy + NEIGHBOUR_DY[d];
+                if (!is_within_bounds(nx, ny)) continue;
+                const int n = get_index(nx, ny);
+                if (tip_visit[n] != here) continue;
+                tip_visit[n] = reached;
+                tip_next.push_back(n);
+            }
+        }
+        if (tip_next.size() == whole) return;
+
+        if (tip_count >= SPLIT_MAX_BODIES) return;
+
+        // The smaller side leaves, so that the bulk of the piece keeps its tag, which
+        // is what a stuck arrow or a rider knows it by.
+        const bool reached_leaves = tip_next.size() * 2 <= whole;
+        const int j = take_body_slot();  // may move the pool: no reference before this
+        Body& stays = tip_bodies[i];
+        Body& leaves = tip_bodies[j];
+
+        // A copy of the whole, motion and all, and then each keeps its own cells.
+        // Nothing has to be worked out for the part: it has the same origin, pose and
+        // pivot, so its cells are already where its pose puts them, its picture stays
+        // on it, and weigh_body gives it the speed its own centre was moving at.
+        leaves = stays;
+        const auto keep = [&](Body& b, bool want_reached) {
+            size_t n = 0;
+            for (size_t k = 0; k < b.shape.size(); ++k) {
+                if ((tip_visit[stood(b.shape[k])] == reached) != want_reached) continue;
+                b.shape[n] = b.shape[k];
+                b.at[n] = b.at[k];
+                ++n;
+            }
+            b.shape.resize(n);
+            b.at.resize(n);
+
+            // Its centre has jumped to the middle of what it has left, which is not
+            // travel: what it measures its travel from jumps too.
+            const int64_t was_x = b.cx, was_y = b.cy;
+            weigh_body(b, true);
+            b.start_cx += b.cx - was_x;
+            b.start_cy += b.cy - was_y;
+            b.rest_cx = b.cx;
+            b.rest_cy = b.cy;
+            b.rest_theta = b.theta;
+            b.still = 0;
+        };
+        keep(stays, !reached_leaves);
+        keep(leaves, reached_leaves);
+
+        leaves.age = 0;
+        leaves.tag = alloc_piece_tag();
+        tag_body[leaves.tag] = static_cast<int16_t>(j);
+        for (const int idx : leaves.at) {
+            cells[idx].piece_tag = leaves.tag;
+            const int cy = idx / width;
+            mark_dirty(idx - cy * width, cy);
+        }
+
+        // The part just walked is whole. The rest may still be several.
+        if (!reached_leaves) i = j;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1858,7 +1953,9 @@ void Grid::step_tipping() {
     // through place(), which gives a fresh tag, so a burnt or dug cell shows up
     // here as a cell that is no longer wearing this one. It leaves the body, and
     // the rest carries on with the motion it had; a beam that chars grows lighter
-    // where it chars, and that moves its centre.
+    // where it chars, and that moves its centre. And if what it lost was what held two
+    // parts of it together, they are two bodies from here (split_body), which the loop
+    // reaches in their turn.
     for (int i = 0; i < tip_count;) {
         Body& b = tip_bodies[i];
         bool lost = false;
@@ -1881,6 +1978,7 @@ void Grid::step_tipping() {
             continue;
         }
         if (lost || m != b.mass) weigh_body(b, true);
+        if (lost) split_body(i);  // may move the pool: b is stale after it
         ++i;
     }
 

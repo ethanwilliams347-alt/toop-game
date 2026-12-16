@@ -708,3 +708,7 @@ Record adjustments to tuning parameters and their rationale here.
   second, a dozen blocks together 12 for under a second. A shake starts upwards at
   its full reach; with random directions the same slab came out at one pixel or
   four depending on the step it fell on.
+- **2026-12-16 -- a piece cut in the air comes apart.** A beam dug, erased or burnt
+  through while it fell went on turning as one rigid body across the gap. Each part
+  is now a body of its own, with the speed and spin it had. No constant moved, but
+  anything that burns while it falls now breaks up as it goes.
