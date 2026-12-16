@@ -20,7 +20,7 @@
 //
 // No SDL, by rule. The one thing startup genuinely needs a window for is a
 // prop's size, since that comes from its texture, so plant_props is handed
-// widths as data: main.cpp queries SDL for them, this decides where each prop
+// widths as data: the shell reads them off its textures, this decides where each prop
 // stands, and the decision has a test.
 namespace boot {
 
@@ -182,7 +182,7 @@ struct Planted {
 // dropped -- a sprite that would not load, and a prop with no ground under it.
 // A count taken before the second of those can happen reports every prop placed
 // on a run that drew fewer. test_boot's fixture section asserts on this report;
-// main.cpp's "Props:" line is the same count, printed as a diagnostic.
+// the shell's "Props:" line is the same count, printed as a diagnostic.
 struct PlantingReport {
     std::vector<Planted> planted;
     std::vector<int> no_texture;  // def indices whose sprite did not load

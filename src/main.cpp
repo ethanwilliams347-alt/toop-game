@@ -180,8 +180,9 @@ int main(int argc, char* argv[]) {
     // decided against that number and a DPI-unaware build would see a smaller one.
     std::printf("Display: %s %dx%d on a %dx%d desktop (%dx%d cells at %dx), vsync %s\n",
                 window_mode_name(in_effect.window), view.mode().window_w, view.mode().window_h,
-                offered.desktop.window_w, offered.desktop.window_h, view.mode().viewport_w(view.scale()),
-                view.mode().viewport_h(view.scale()), view.scale(), in_effect.vsync ? "on" : "off");
+                offered.desktop.window_w, offered.desktop.window_h,
+                view.mode().viewport_w(view.scale()), view.mode().viewport_h(view.scale()),
+                view.scale(), in_effect.vsync ? "on" : "off");
 
     // Which scenes exist, loaded before anything that depends on which one is
     // active. The format's reasoning is in scene/scene_list.h.
@@ -332,8 +333,8 @@ int main(int argc, char* argv[]) {
         in_effect = want;
         std::printf("Display: %s %dx%d (%dx%d cells at %dx), vsync %s\n",
                     window_mode_name(in_effect.window), view.mode().window_w, view.mode().window_h,
-                    view.mode().viewport_w(view.scale()), view.mode().viewport_h(view.scale()), view.scale(),
-                    in_effect.vsync ? "on" : "off");
+                    view.mode().viewport_w(view.scale()), view.mode().viewport_h(view.scale()),
+                    view.scale(), in_effect.vsync ? "on" : "off");
         return true;
     };
 
@@ -447,7 +448,8 @@ int main(int argc, char* argv[]) {
                         std::fprintf(stderr,
                                      "WARNING: could not rebuild render targets at %dx%d; "
                                      "still drawing at %dx%d.\n",
-                                     out.window_w, out.window_h, view.mode().window_w, view.mode().window_h);
+                                     out.window_w, out.window_h, view.mode().window_w,
+                                     view.mode().window_h);
                     }
                 }
             } else if (screen == Screen::Settings && e.type == SDL_KEYDOWN) {
@@ -613,7 +615,8 @@ int main(int argc, char* argv[]) {
                     record_notice_timer = 2.0;
                 }
                 if (e.key.keysym.sym == SDLK_F11 && !repeat && display.gl) {
-                    record_notice = view.toggle_mood_light() ? "LIGHT: SCENE MOOD" : "LIGHT: LEGACY";
+                    record_notice =
+                        view.toggle_mood_light() ? "LIGHT: SCENE MOOD" : "LIGHT: LEGACY";
                     record_notice_timer = 2.0;
                 }
                 if (e.key.keysym.sym == SDLK_F12 && !repeat && display.gl) {
@@ -635,8 +638,8 @@ int main(int argc, char* argv[]) {
                         // view somewhere it was not.
                         debug.detach_camera(static_cast<float>(run.player.center_x()),
                                             static_cast<float>(run.player.center_y()),
-                                            view.padded_w(), view.padded_h(),
-                                            session.world_w(), session.world_h());
+                                            view.padded_w(), view.padded_h(), session.world_w(),
+                                            session.world_h());
                     }
                 }
                 // Cycles to the next scene in assets/scenes.txt. A function key
@@ -732,8 +735,8 @@ int main(int argc, char* argv[]) {
             const float speed = DebugView::PAN_CELLS_PER_SECOND *
                                 (fast ? DebugView::PAN_FAST_MULTIPLIER : 1.0f) *
                                 static_cast<float>(frame_time);
-            debug.pan(pan_x * speed, pan_y * speed, view.padded_w(),
-                      view.padded_h(), session.world_w(), session.world_h());
+            debug.pan(pan_x * speed, pan_y * speed, view.padded_w(), view.padded_h(),
+                      session.world_w(), session.world_h());
         }
 
         // The viewport follows the player, clamped at the world's edges. Recomputed
@@ -747,13 +750,13 @@ int main(int argc, char* argv[]) {
             // not an oversight: debug.pan already clamps its own centre to the world
             // rect, so an unclamped follow here would disagree with the thing feeding
             // it. This camera is for inspecting the world that exists.
-            view.camera().follow(debug.cam_x, debug.cam_y, view.padded_w(),
-                          view.padded_h(), session.world_w(), session.world_h());
+            view.camera().follow(debug.cam_x, debug.cam_y, view.padded_w(), view.padded_h(),
+                                 session.world_w(), session.world_h());
         } else {
             view.camera().follow_mode(static_cast<float>(run.player.center_x()),
-                               static_cast<float>(run.player.center_y()), view.padded_w(),
-                               view.padded_h(), session.world_w(), session.world_h(),
-                               session.unclamped());
+                                      static_cast<float>(run.player.center_y()), view.padded_w(),
+                                      view.padded_h(), session.world_w(), session.world_h(),
+                                      session.unclamped());
         }
 
         // Handle continuous mouse pressing.
@@ -849,8 +852,7 @@ int main(int argc, char* argv[]) {
         // frame::Params::time_s. Not wrapped: any wrap period that is not a whole
         // number of cloud tiles makes the clouds jump at the wrap, and a float second
         // count still resolves a millisecond after a day of play.
-        const float time_s =
-            static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
+        const float time_s = static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
         view.draw_world(session, alpha, time_s, !debug.free_camera);
 
         // Everything over the world is UI: the facts this loop holds, for the view to

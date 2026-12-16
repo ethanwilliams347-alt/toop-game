@@ -17,7 +17,7 @@
 // buffers, which is what makes that rule checkable by reading a single #include.
 //
 // Deliberately SDL-free so it can be tested headlessly like the simulation is,
-// even though it is rendering code. The texture upload is main.cpp's job; what
+// even though it is rendering code. The texture upload is the shell's job; what
 // this produces is a plain ARGB buffer.
 class LightField {
 public:

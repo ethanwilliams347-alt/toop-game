@@ -66,7 +66,10 @@ struct Hud {
 //
 // Borrows the canvas and owns every texture it makes on it, so it has to be
 // destroyed before the display it draws to is closed.
-class WorldView {
+//
+// There is one of these, so its fields are grouped by what they are for and not
+// packed to save 32 bytes.
+class WorldView {  // NOLINT(clang-analyzer-optin.performance.Padding)
 public:
     // `gl` is the same canvas when the backend is OpenGL, for the lit frame and
     // the cell pack, and null otherwise. Nothing is drawable until resize() has

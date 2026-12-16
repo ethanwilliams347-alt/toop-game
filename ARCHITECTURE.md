@@ -79,12 +79,13 @@ textures, draw calls.
 | Bind a sprite | `python tools/load_sprite.py <key> <file.bmp>` | never hardcode asset paths |
 | What appears on screen from game state | `src/present/present.*` | `present_test` |
 | Draw order, layers, light pass | `src/render/frame.cpp` (`frame::LAYERS`); on GL with a multiply mood, `src/gpu/pass_graph.h` | `golden_frame_test`, `gl_frame_test` |
-| Lighting, atmosphere, material looks | `src/render/light.*` (CPU, the reference); `src/render/mood.*` (the scene's `*_mood.txt`); `src/gpu/pipeline.*` + `assets/shaders/light_*.frag`, `sun.frag`, `resolve.frag`, `weather*`, `bloom_*.frag`, `post.frag`, `cells.frag` (GL multiply model) | `light_test`, `gl_frame_test`, `preview_light.exe`, `preview_frame.exe`, `grid_bench --focus` light rows |
+| Lighting, atmosphere, material looks | `src/render/light.*` (CPU, the reference); `src/render/mood.*` (the scene's `*_mood.txt`); `src/gpu/pipeline.*` + `assets/shaders/light_*.frag`, `sun.frag`, `resolve.frag`, `weather*`, `bloom_*.frag`, `post.frag`, `cells.frag` (GL multiply model) | `light_test`, `gl_frame_test`, `preview_light.exe`, `replay_shot.exe`, `grid_bench --focus` light rows |
 | Player animation | `src/render/player_anim.*` | `src/render/player_sprite.h` is generated -- regenerate with `python tools/player_sheet.py --header` |
 | HUD, reticle, hotbar, menu drawing | `src/render/overlay.*`, `src/ui/*` | `golden_frame_test` |
 | Parallax backdrops | `src/render/backdrop_set.*`, `backdrop_wrap.h`, `depth_rig.h`; generators in `tools/generate_bg_*.py` | `backdrop_test`, `backdrop_set_test`, `rig_test` |
 | Textures, render targets, cell upload | `src/shell/shell.*` | `shell_test` |
-| OpenGL backend, shaders | `src/gpu/` (`gl_canvas.*`, `pipeline.*`, `pass_graph.h`, loader list `gl_funcs.inl`), `assets/shaders/` | `gl_frame_test` (GL vs SDL within +-3 levels on 99.5% of pixels; the lit passes; skips without a GL context), `preview_frame.exe` |
+| OpenGL backend, shaders | `src/gpu/` (`gl_canvas.*`, `pipeline.*`, `pass_graph.h`, loader list `gl_funcs.inl`), `assets/shaders/` | `gl_frame_test` (GL vs SDL within +-3 levels on 99.5% of pixels; the lit passes; skips without a GL context), `replay_shot.exe` |
+| What a frame is drawn with, HUD wiring | `src/shell/world_view.*` | `replay_shot.exe`; the parts have their own suites |
 | Frame loop, wiring | `src/main.cpp` (its header comment lists what moved out and where) | |
 | Build / which target links what | `CMakeLists.txt` (each set has a comment explaining its boundary) | `sdl_boundary_test` |
 
@@ -248,7 +249,7 @@ Arrows point from includer to included.
   `*_mood.txt`: light model, ambient/sun, fog, bloom, grade LUT, vignette,
   grain, weather, point lights, per-material looks; `mood::legacy()` is
   today's look and what a scene with no `mood=` gets). The mood is loaded on
-  scene switch in `main.cpp`; on GL a `light_model multiply` mood is drawn
+  scene switch (`WorldView::enter_scene`); on GL a `light_model multiply` mood is drawn
   by the light pipeline (`src/gpu/`, below), which reads all of it: ambient,
   sun and point lights in the resolve, fog on the backdrop layers, bloom,
   grade LUT, vignette and grain in post, weather in its own pass, and the
@@ -293,7 +294,7 @@ Arrows point from includer to included.
 - The cells (R1): `blit_cells` draws the cell texture with
   `assets/shaders/cells.frag` (on `sprite.vert`), sampling the colour texture
   on unit 0 and the material pack on unit 1 -- an RGBA8UI texture filled by
-  `upload_cell_pack()` from `cell_pack::CellPack::texels()`, which `main.cpp`
+  `upload_cell_pack()` from `cell_pack::CellPack::texels()`, which `WorldView`
   packs each frame only when `display.gl` is set (same window as
   `shell::upload_cells`, the colour still uploaded straight from
   `Grid::get_pixels()` with `GL_UNPACK_ROW_LENGTH`). `CellView` picks the
@@ -309,7 +310,7 @@ Arrows point from includer to included.
   constexpr table (`PASSES`) -- backdrop -> behind -> world (albedo +
   emissive MRT) -> light -> resolve -> weather -> bloom -> post -> UI -- with static_asserts that nothing is read
   before it is written, there is exactly one Resolve, and UI comes after Post.
-  `main.cpp` calls `GlCanvas::begin_lit_frame()` before `frame::compose` (every
+  `WorldView::draw_world` calls `GlCanvas::begin_lit_frame()` before `frame::compose` (every
   draw then also writes attachment 1, a linear emissive buffer: `cells.frag`
   emits a flame's own colour, `sprite.frag` covers it with zero) and
   `resolve_lit(lit::LitFrame)` after it, which runs `gpu::Pipeline`
@@ -350,9 +351,14 @@ Arrows point from includer to included.
   and icons): ASCII art drawn to a `gfx::Canvas`.
 - `shell/shell.*` -- opening the window with its backend (`open_display`, GL
   with SDL fallback), render targets, display-mode switching, BMP textures,
-  backdrop textures, visible-grid upload, F12 frame BMPs. Game executable only.
+  backdrop textures, visible-grid upload, F12 frame BMPs.
+- `shell/world_view.*` -- `WorldView`: owns everything the world is drawn with
+  (targets, camera, backdrop, mood, props, walk cycle, enemy and body atlases)
+  and draws a `const Session`: `draw_world`, then `draw_hud` from a plain
+  `shell::Hud`. The game and `replay_shot` both draw through it. Every step needs
+  its `after_step`, and it must be destroyed before the display.
 - `main.cpp` -- creates the window, owns the state the event switch dispatches
-  to (menu, debug keys, recorder, scene index), runs the frame loop.
+  to (menu, debug keys, scene index), runs the frame loop.
 
 ## One frame
 
@@ -379,11 +385,12 @@ Arrows point from includer to included.
    objective, enemies, player, arrows, foreground, light pass); `overlay::draw`;
    `canvas.present()`. On GL with a multiply mood, `compose` runs inside a lit
    frame with the CPU light pass skipped, and `GlCanvas::resolve_lit` lights the
-   frame before `overlay::draw` (`src/gpu/pass_graph.h`): first `main.cpp`
+   frame before `overlay::draw` (`src/gpu/pass_graph.h`): first `WorldView`
    hands the canvas the cell look and the fog, then after compose the
    pipeline runs light, resolve, weather, bloom and post.
 
-Only step 3 changes the world; 4-6 read the `Run` const.
+Only step 3 changes the world; 4-6 read the `Run` const, in
+`shell::WorldView` (all but the final `present()`, which is `main.cpp`'s).
 
 ## Liquids
 
@@ -447,14 +454,14 @@ target).
 
 | Set | Library | Contents | SDL |
 |---|---|---|---|
-| `ENGINE_SOURCES` | `slop_engine` | `physics/*.cpp`, `game/run`, `game/level`, `game/input_log`, `scene/scene` | no -- links nothing |
+| `ENGINE_SOURCES` | `slop_engine` | `physics/*.cpp`, `game/run`, `game/session`, `game/level`, `game/input_log`, `scene/scene` | no -- links nothing |
 | `RENDER_SOURCES` | `slop_render` | `render/light`, `render/player_anim`, `render/cell_pack` (need engine) | no |
 | `BACKDROP_SOURCES` | `slop_backdrop` | `render/backdrop_set`, `render/mood` (no engine) | no |
 | `SCENE_PROP_SOURCES` | `slop_scene_props` | rest of `scene/` | no |
 | `PRESENT_SOURCES` | `slop_present` | `present/present` (needs engine) | include path only |
 | `FRAME_SOURCES` | `slop_frame` | `render/frame`, `render/overlay`, `ui/*` | yes |
 | `GPU_SOURCES` | `slop_gpu` | `gpu/gl`, `gpu/gl_canvas`, `gpu/pipeline`, `gpu/program`, `gpu/targets` | yes |
-| `SHELL_SOURCES` | -- (game only) | `shell/shell` | yes |
+| `SHELL_SOURCES` | `slop_shell` | `shell/shell`, `shell/world_view` (needs all the others) | yes |
 
 `SlopPhysics` links all of them plus SDL2. Each test links the fewest sets it
 can (see its comment in `CMakeLists.txt`). `sdl_boundary_test` runs the
@@ -486,8 +493,9 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   a test.
 - `tests/*_probe.cpp`, `tests/preview_*.cpp`: print numbers or dump frames for
   judging by eye; assert nothing. Don't make them `add_test()`.
-  `preview_frame <scene> <out.bmp> [WxH] [mood=<path>|mood=legacy] [view=X,Y]
-  [steps=N]` renders one GL frame of a scene in a mood (hidden window), for
+  `replay_shot <scene|log.rec> <out.bmp> [WxH] [step=N] [hud=off]
+  [view=X,Y|view=stand] [mood=<path>|mood=legacy]` saves one true GL frame of a
+  scene or a recording (hidden window), the same bytes every time, for
   side-by-side looks; F12 in the game saves the presented GL frame.
 - `tools/*.py`: asset pipeline -- backdrop generators (`generate_bg_*.py`),
   props (`generate_props.py`), fixture scene (`generate_test_scene.py`), palette

@@ -114,7 +114,7 @@ public:
     static const char* timer_name(int t);
     void begin_canvas_timer();
     // Milliseconds per Timer, the latest results that are in. With `wait`, the
-    // frame just drawn is waited for and read (preview_frame's single frame);
+    // frame just drawn is waited for and read (replay_shot's single frame);
     // otherwise only what is already available, never stalling.
     void gpu_ms(float out[TIMER_COUNT], bool wait);
 

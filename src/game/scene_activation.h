@@ -10,7 +10,7 @@
 // What is here: the two precedence rules that were otherwise prose at the call
 // site -- the size order (the row beats the BMP beats the engine default) and
 // rebuilding the render targets only when the scale actually changed. What stays
-// in main.cpp: apply_mode, camera.set_scale, the printed lines, and the failure
+// in the shell (WorldView::enter_scene): camera.set_scale, the printed lines, and the failure
 // path that leaves the old targets standing. The SDL-free side decides, the
 // shell acts, and the decision has a test.
 //

@@ -59,13 +59,11 @@ WorldView::WorldView(gfx::Canvas& canvas, gpu::GlCanvas* gl) : canvas_(canvas), 
             std::fprintf(stderr,
                          "WARNING: %s is %dx%d, but the animation table expects %dx%d "
                          "(%d cols x %d rows of %dx%d).\n",
-                         path.c_str(), sheet_w, sheet_h, need_w, need_h,
-                         player_sprite::SHEET_COLS, player_sprite::SHEET_ROWS,
-                         player_sprite::FRAME_W, player_sprite::FRAME_H);
-            std::fprintf(stderr,
-                         "         The figure will draw sliced. Either the sheet is the "
-                         "wrong art, or ANIMATIONS in tools/player_sheet.py needs "
-                         "updating and --header re-running.\n");
+                         path.c_str(), sheet_w, sheet_h, need_w, need_h, player_sprite::SHEET_COLS,
+                         player_sprite::SHEET_ROWS, player_sprite::FRAME_W, player_sprite::FRAME_H);
+            std::fprintf(stderr, "         The figure will draw sliced. Either the sheet is the "
+                                 "wrong art, or ANIMATIONS in tools/player_sheet.py needs "
+                                 "updating and --header re-running.\n");
         }
     }
 
@@ -73,7 +71,7 @@ WorldView::WorldView(gfx::Canvas& canvas, gpu::GlCanvas* gl) : canvas_(canvas), 
     // buffer this texture mirrors; present/present.h has the layout and why it is
     // built rather than loaded.
     enemy_atlas_ = canvas_.create_texture(present::ENEMY_ATLAS_W, present::ENEMY_ATLAS_H,
-                                                     gfx::Access::Streaming, gfx::Blend::Alpha);
+                                          gfx::Access::Streaming, gfx::Blend::Alpha);
     if (!enemy_atlas_) {
         // Loud, not fatal: the enemies are still simulated and can still be shot,
         // they are just invisible -- which is worse than a missing sprite and is
@@ -91,7 +89,7 @@ WorldView::WorldView(gfx::Canvas& canvas, gpu::GlCanvas* gl) : canvas_(canvas), 
     // The loose bodies' pictures, the same way; present/present.h has the layout.
     // Without the texture the bodies are still drawn, as cells, the old way.
     body_atlas_ = canvas_.create_texture(present::BODY_ATLAS_W, present::BODY_ATLAS_H,
-                                                    gfx::Access::Streaming, gfx::Blend::Alpha);
+                                         gfx::Access::Streaming, gfx::Blend::Alpha);
     if (!body_atlas_) {
         std::fprintf(stderr,
                      "WARNING: could not create the body texture (%s); "
@@ -290,9 +288,8 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         // a framing rule applied at one of them and not the other tears the
         // backdrop against the world every frame.
         camera_.follow_mode(draw_player.x + Player::WIDTH / 2.0f,
-                           draw_player.y + Player::HEIGHT / 2.0f, padded_w(),
-                           padded_h(), session.world_w(), session.world_h(),
-                           session.unclamped());
+                            draw_player.y + Player::HEIGHT / 2.0f, padded_w(), padded_h(),
+                            session.world_w(), session.world_h(), session.unclamped());
     }
 
     // The camera's view of the grid, into the cell texture. Clamped to the grid's
@@ -308,18 +305,18 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         present::paint_bodies(run, alpha, body_atlas_pixels_, body_sprites_, body_hidden_);
         for (const frame::BodySprite& bs : body_sprites_)
             canvas_.update_texture(body_atlas_, &bs.src,
-                                  body_atlas_pixels_.data() +
-                                      static_cast<size_t>(bs.src.y) * present::BODY_ATLAS_W +
-                                      bs.src.x,
-                                  present::BODY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
+                                   body_atlas_pixels_.data() +
+                                       static_cast<size_t>(bs.src.y) * present::BODY_ATLAS_W +
+                                       bs.src.x,
+                                   present::BODY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
     }
-    upload_cells(canvas_, targets_.cells, run.grid, camera_, visible_w, visible_h,
-                        cell_window_, &body_hidden_);
+    upload_cells(canvas_, targets_.cells, run.grid, camera_, visible_w, visible_h, cell_window_,
+                 &body_hidden_);
     if (gl_) {
         cell_material_.pack(run.grid, camera_.view_x(), camera_.view_y(), visible_w, visible_h,
-                           body_hidden_);
+                            body_hidden_);
         gl_->upload_cell_pack(cell_material_.texels().data(), cell_material_.width(),
-                                     cell_material_.height());
+                              cell_material_.height());
     }
     present::paint_spray(run, alpha, spray_drops_);
 
@@ -341,7 +338,7 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     if (!lit_) targets_.light.update(run.grid, camera_.view_x(), camera_.view_y());
     if (!lit_ && targets_.light.any_light()) {
         canvas_.update_texture(targets_.light_texture, nullptr, targets_.light.pixels().data(),
-                              targets_.light.cols() * static_cast<int>(sizeof(uint32_t)));
+                               targets_.light.cols() * static_cast<int>(sizeof(uint32_t)));
     }
 
     // --- the enemies and the arrows, at this frame's alpha ---
@@ -351,10 +348,10 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
     if (enemy_atlas_) {
         for (const frame::EnemySprite& es : enemy_sprites_)
             canvas_.update_texture(enemy_atlas_, &es.src,
-                                  enemy_atlas_pixels_.data() +
-                                      static_cast<size_t>(es.src.y) * present::ENEMY_ATLAS_W +
-                                      es.src.x,
-                                  present::ENEMY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
+                                   enemy_atlas_pixels_.data() +
+                                       static_cast<size_t>(es.src.y) * present::ENEMY_ATLAS_W +
+                                       es.src.x,
+                                   present::ENEMY_ATLAS_W * static_cast<int>(sizeof(uint32_t)));
     }
     present::arrows(run, alpha, arrow_sprites_);
 
@@ -457,8 +454,7 @@ void WorldView::draw_hud(const Session& session, const Hud& hud) {
     op.show_reticle = hud.show_reticle;
     op.mouse_x = hud.mouse_x;
     op.mouse_y = hud.mouse_y;
-    op.in_range =
-        (dx_cells * dx_cells + dy_cells * dy_cells) <= DigTool::RANGE * DigTool::RANGE;
+    op.in_range = (dx_cells * dx_cells + dy_cells * dy_cells) <= DigTool::RANGE * DigTool::RANGE;
 
     // HP and the run's numbers first, then the engine's instruments.
     op.hud_text = present::run_readout(run) + "  " +

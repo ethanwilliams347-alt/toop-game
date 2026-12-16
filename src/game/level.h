@@ -22,7 +22,7 @@
 // game, the bench and the tests cannot disagree about what a level is.
 //
 // What it leaves out, on purpose: props (render-only, sized by their textures,
-// planted by main.cpp after this returns) and the backdrop (render-only). Neither
+// planted by the shell after this returns) and the backdrop (render-only). Neither
 // can change a single simulated cell, so neither is part of the world a replay
 // has to rebuild.
 //
