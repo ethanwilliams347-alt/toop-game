@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cstdio>
 #include "game/boot.h"
+#include "game/debug_view.h"
 #include "game/pacer.h"
 #include "gpu/gl_canvas.h"
 #include "present/present.h"
+#include "render/overlay.h"
+#include "ui/hotbar.h"
 
 namespace shell {
 
@@ -434,6 +437,92 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         lit_failure_reported_ = true;
     }
     return drawn;
+}
+
+// All of the drawing is render/overlay.cpp's, behind one call. This is the half
+// that reads simulation state -- whether the cursor is in reach, what the readout
+// says, which lines go under it, which hotbar slot the brush is in -- because
+// nothing under src/render/ may ask a Run or a Grid anything.
+void WorldView::draw_hud(const Session& session, const Hud& hud) {
+    const Run& run = session.run();
+    const int dx_cells = hud.cursor_x - run.player.center_x();
+    const int dy_cells = hud.cursor_y - run.player.center_y();
+
+    overlay::Params op;
+    op.window_w = mode_.window_w;
+    op.window_h = mode_.window_h;
+    op.ui_scale = mode_.ui_scale();
+    op.view_scale = scale_;
+
+    op.show_reticle = hud.show_reticle;
+    op.mouse_x = hud.mouse_x;
+    op.mouse_y = hud.mouse_y;
+    op.in_range =
+        (dx_cells * dx_cells + dy_cells * dy_cells) <= DigTool::RANGE * DigTool::RANGE;
+
+    // HP and the run's numbers first, then the engine's instruments.
+    op.hud_text = present::run_readout(run) + "  " +
+                  present::diagnostics(run, hud.fps, hud.brush, hud.brush_size);
+
+    // The lines under the readout, pushed in the order they are drawn. A list
+    // rather than three calls at three sites, for the reason the cursor in
+    // overlay.cpp exists: all of these are conditional, and
+    // independently-computed offsets are how two end up drawn on top of each
+    // other in whichever combination nobody tried.
+
+    // The recorder's line, drawn only while it has something to say. A permanent
+    // REC indicator is worse: this records every session, so an always-on marker
+    // would be furniture within a minute and invisible by the time it mattered.
+    if (!hud.notice.empty()) op.hud_lines.push_back({hud.notice, 0xFFFFC080});
+
+    // --- the debug lines ---
+    //
+    // The mode line first, because it is the one that explains why the game is not
+    // responding the way it usually does, and a player who has hit the pause key
+    // by accident has to be told before anything else.
+    if (!hud.debug_modes.empty()) op.hud_lines.push_back({hud.debug_modes, 0xFF80D0FF});
+    // GL only, with the inspector: what each pass of the lit frame cost on
+    // the GPU two frames ago (gpu::Pipeline's timers never stall a frame).
+    if (hud.inspector && gl_ && lit_) {
+        float ms[gpu::Pipeline::TIMER_COUNT];
+        gl_->gpu_ms(ms, false);
+        std::string line = "GPU MS";
+        for (int t = 0; t < gpu::Pipeline::TIMER_COUNT; ++t) {
+            char part[32];
+            std::snprintf(part, sizeof(part), "  %s %.2f", gpu::Pipeline::timer_name(t),
+                          static_cast<double>(ms[t]));
+            line += part;
+        }
+        op.hud_lines.push_back({line, 0xFF80D0FF});
+    }
+    if (hud.inspector) {
+        // Reads the cell the cursor names, which the free camera can put outside
+        // the world -- describe_cell says so rather than clamping, because "there
+        // is no cell there" and "there is an empty cell there" are different
+        // answers, and a debug tool that conflates them is the same failure as a
+        // legend resolving an unknown colour to Empty.
+        op.hud_lines.push_back({describe_cell(run.grid, hud.cursor_x, hud.cursor_y), 0xFFE0E0E0});
+    }
+
+    // --- the material hotbar ---
+    //
+    // The selected slot is looked up rather than stored, so the brush stays
+    // the single fact about what is selected. A second index kept beside it is how
+    // a highlight ends up on the wrong box after some later code path sets the
+    // brush without going through a key.
+    op.hotbar_selected = -1;
+    for (int i = 0; i < ui::HOTBAR_COUNT; ++i) {
+        if (ui::HOTBAR[i].type == hud.brush) op.hotbar_selected = i;
+    }
+
+    op.run_over = hud.run_over;
+    op.won = run.outcome() == Run::Outcome::Won;
+
+    op.settings_open = hud.settings_open;
+    op.settings = hud.settings;
+    op.notice = hud.menu_notice;
+
+    overlay::draw(canvas_, op);
 }
 
 }  // namespace shell

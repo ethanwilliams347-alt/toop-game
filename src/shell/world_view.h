@@ -6,6 +6,7 @@
 #include "game/display.h"
 #include "game/scene_activation.h"
 #include "game/session.h"
+#include "game/settings_menu.h"
 #include "physics/grid.h"
 #include "render/backdrop_set.h"
 #include "render/canvas.h"
@@ -24,6 +25,34 @@ class GlCanvas;
 }
 
 namespace shell {
+
+// What the HUD says that is not in the Session: facts about the window, the
+// player's hand and the debug keys. Plain data, so a caller with no window can
+// make one up.
+struct Hud {
+    bool show_reticle = false;
+    int mouse_x = 0, mouse_y = 0;  // screen pixels
+    // The cell under the pointer as it was when the input was sampled, which is
+    // the one the step acted on. Not worked out again here: the camera has moved
+    // since.
+    int cursor_x = 0, cursor_y = 0;
+
+    ElementType brush = ElementType::Sand;
+    int brush_size = BRUSH_MIN;
+    int fps = 0;
+
+    std::string notice;       // the line under the readout; empty draws none
+    std::string debug_modes;  // "PAUSED" and the like; empty draws none
+    bool inspector = false;   // the cell under the cursor, and the GPU passes
+
+    // Over as the frame began, so the banner comes up the frame after the step
+    // that ended the run and not over the first sight of it.
+    bool run_over = false;
+
+    bool settings_open = false;
+    menu::View settings;
+    std::string menu_notice;
+};
 
 // Everything the world is drawn with, and the drawing of it: the render targets,
 // the camera, the scene's backdrop, mood and props, the player's walk cycle and
@@ -107,8 +136,9 @@ public:
     // also reported, once.
     bool draw_world(const Session& session, float alpha, float time_s, bool follow_player);
 
-    // Whether the last frame went through the GL light pipeline.
-    bool lit() const { return lit_; }
+    // The UI over the world last drawn: the readout, the lines under it, the
+    // hotbar, the reticle, the end-of-run banner and the settings menu. Never lit.
+    void draw_hud(const Session& session, const Hud& hud);
 
 private:
     gfx::Texture prop_texture(const std::string& sprite);

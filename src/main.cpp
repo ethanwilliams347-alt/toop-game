@@ -3,6 +3,7 @@
 //
 //   game/session.h      one fixed step, and the recording of it (replay_test)
 //   game/level.h        putting a world together for a scene (headless; level_test)
+//   shell/world_view.h  drawing the world and the HUD, from a const Session
 //   present/present.h   what the frame shows, from a const Run (present_test)
 //   shell/shell.h       render targets, display modes, textures from assets
 //   render/frame.h      the world layers, in order (golden_frame_test)
@@ -14,7 +15,6 @@
 // game/settings_menu.h and game/debug_view.h, which have suites.
 #include <SDL.h>
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -31,22 +31,13 @@
 #include "game/scene_activation.h"
 #include "game/session.h"
 #include "game/settings_menu.h"
-#include "render/backdrop_set.h"
-#include "render/cell_pack.h"
-#include "render/frame.h"
 #include "render/light.h"
 #include "render/mood.h"
-#include "render/overlay.h"
-#include "render/player_anim.h"
 #include "gpu/gl_canvas.h"
-#include "present/present.h"
 #include "scene/level_files.h"
-#include "scene/scene.h"
 #include "scene/scene_list.h"
-#include "scene/sprites.h"
 #include "shell/shell.h"
 #include "shell/world_view.h"
-#include "ui/text.h"
 #include "ui/hotbar.h"
 
 // The world's size, the objective column and the terrain scans that plant
@@ -862,104 +853,33 @@ int main(int argc, char* argv[]) {
             static_cast<float>(static_cast<double>(SDL_GetTicks64()) / 1000.0);
         view.draw_world(session, alpha, time_s, !debug.free_camera);
 
-        // --- the screen-space layer ---
-        //
-        // Everything drawn after frame::compose is UI, and all of it lives in
-        // render/overlay.cpp behind one call. What stays here is the half that reads
-        // simulation state -- whether the cursor is in reach, what the readout says,
-        // which lines go under it, which hotbar slot the brush is in -- because
-        // nothing under src/render/ may ask a Run or a Grid anything.
-        const int dx_cells = gridX - run.player.center_x();
-        const int dy_cells = gridY - run.player.center_y();
-
-        overlay::Params op;
-        op.window_w = view.mode().window_w;
-        op.window_h = view.mode().window_h;
-        op.ui_scale = view.mode().ui_scale();
-        op.view_scale = view.scale();
-
+        // Everything over the world is UI: the facts this loop holds, for the view to
+        // word and draw.
+        shell::Hud shown;
         // Only while the pointer is actually over this window. SDL_GetMouseState
         // keeps reporting the last position inside the window after the mouse
         // leaves, so without this the reticle sticks to the edge and reads as a
         // frozen UI element rather than as a cursor that has gone elsewhere.
-        op.show_reticle = (SDL_GetMouseFocus() == window);
-        op.mouse_x = mouseX;
-        op.mouse_y = mouseY;
-        op.in_range =
-            (dx_cells * dx_cells + dy_cells * dy_cells) <= DigTool::RANGE * DigTool::RANGE;
-
-        // HP and the run's numbers first, then the engine's instruments.
-        op.hud_text = present::run_readout(run) + "  " +
-                      present::diagnostics(run, fps_display, current_brush, brush_size);
-
-        // The lines under the readout, pushed in the order they are drawn. A list
-        // rather than three calls at three sites, for the reason the cursor in
-        // overlay.cpp exists: all of these are conditional, and
-        // independently-computed offsets are how two end up drawn on top of each
-        // other in whichever combination nobody tried.
-
-        // The recorder's line, drawn only while it has something to say. A permanent
-        // REC indicator is worse: this records every session, so an always-on marker
-        // would be furniture within a minute and invisible by the time it mattered.
-        if (record_notice_timer > 0.0 && !record_notice.empty()) {
-            op.hud_lines.push_back({record_notice, 0xFFFFC080});
-        }
-
-        // --- the debug lines ---
-        //
-        // The mode line first, because it is the one that explains why the game is not
-        // responding the way it usually does, and a player who has hit the pause key
-        // by accident has to be told before anything else.
-        {
-            const std::string modes = debug_status(debug);
-            if (!modes.empty()) op.hud_lines.push_back({modes, 0xFF80D0FF});
-        }
-        // GL only, with the inspector: what each pass of the lit frame cost on
-        // the GPU two frames ago (gpu::Pipeline's timers never stall a frame).
-        if (debug.inspector && display.gl && view.lit()) {
-            float ms[gpu::Pipeline::TIMER_COUNT];
-            display.gl->gpu_ms(ms, false);
-            std::string line = "GPU MS";
-            for (int t = 0; t < gpu::Pipeline::TIMER_COUNT; ++t) {
-                char part[32];
-                std::snprintf(part, sizeof(part), "  %s %.2f", gpu::Pipeline::timer_name(t),
-                              static_cast<double>(ms[t]));
-                line += part;
-            }
-            op.hud_lines.push_back({line, 0xFF80D0FF});
-        }
-        if (debug.inspector) {
-            // Reads the cell the cursor names, which the free camera can put outside
-            // the world -- describe_cell says so rather than clamping, because "there
-            // is no cell there" and "there is an empty cell there" are different
-            // answers, and a debug tool that conflates them is the same failure as a
-            // legend resolving an unknown colour to Empty.
-            op.hud_lines.push_back({describe_cell(run.grid, gridX, gridY), 0xFFE0E0E0});
-        }
-
-        // --- the material hotbar ---
-        //
-        // The selected slot is looked up rather than stored, so current_brush stays
-        // the single fact about what is selected. A second index kept beside it is how
-        // a highlight ends up on the wrong box after some later code path sets the
-        // brush without going through a key.
-        op.hotbar_selected = -1;
-        for (int i = 0; i < ui::HOTBAR_COUNT; ++i) {
-            if (ui::HOTBAR[i].type == current_brush) op.hotbar_selected = i;
-        }
-
-        op.run_over = run_over;
-        op.won = run.outcome() == Run::Outcome::Won;
-
-        op.settings_open = (screen == Screen::Settings);
-        if (op.settings_open)
-            op.settings = menu::view(menu_state, offered, running_renderer, view.scale());
+        shown.show_reticle = (SDL_GetMouseFocus() == window);
+        shown.mouse_x = mouseX;
+        shown.mouse_y = mouseY;
+        shown.cursor_x = gridX;
+        shown.cursor_y = gridY;
+        shown.brush = current_brush;
+        shown.brush_size = brush_size;
+        shown.fps = fps_display;
         // An expired notice is handed over as no notice at all. The timer is a fact
         // about this loop, not about the drawing, and passing it would put a second
         // copy of "is it still showing" on the far side of the seam.
-        if (menu_notice_timer > 0.0) op.notice = menu_notice;
-
-        overlay::draw(canvas, op);
+        if (record_notice_timer > 0.0) shown.notice = record_notice;
+        shown.debug_modes = debug_status(debug);
+        shown.inspector = debug.inspector;
+        shown.run_over = run_over;
+        shown.settings_open = (screen == Screen::Settings);
+        if (shown.settings_open)
+            shown.settings = menu::view(menu_state, offered, running_renderer, view.scale());
+        if (menu_notice_timer > 0.0) shown.menu_notice = menu_notice;
+        view.draw_hud(session, shown);
 
         canvas.present();
 
