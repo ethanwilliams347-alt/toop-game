@@ -306,8 +306,8 @@ bool WorldView::draw_world(const Session& session, float alpha, float time_s, bo
         present::paint_bodies(run, alpha, body_atlas_pixels_, body_sprites_, body_hidden_,
                               gl_ ? &body_pack_ : nullptr);
         for (const frame::BodySprite& bs : body_sprites_) {
-            const size_t first =
-                static_cast<size_t>(bs.src.y) * present::BODY_ATLAS_W + static_cast<size_t>(bs.src.x);
+            const size_t first = static_cast<size_t>(bs.src.y) * present::BODY_ATLAS_W +
+                                 static_cast<size_t>(bs.src.x);
             const int pitch = present::BODY_ATLAS_W * static_cast<int>(sizeof(uint32_t));
             canvas_.update_texture(body_atlas_, &bs.src, body_atlas_pixels_.data() + first, pitch);
             if (gl_)

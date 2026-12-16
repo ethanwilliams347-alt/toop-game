@@ -30,17 +30,21 @@ bool expand_includes(const std::string& dir, const std::string& path, std::strin
     while (std::getline(in, line)) {
         ++number;
         if (line.rfind(KEY, 0) != 0) {
-            out += line + '\n';
+            out.append(line).append("\n");
             continue;
         }
         const size_t from = sizeof(KEY) - 1;
         const std::string name = line.substr(from, line.find('"', from) - from);
+        std::string file = dir;
+        file.append("/").append(name);
         std::string body;
-        if (!read_file(dir + "/" + name, body)) {
-            log = path + ": cannot read " + dir + "/" + name;
+        if (!read_file(file, body)) {
+            log = path;
+            log.append(": cannot read ").append(file);
             return false;
         }
-        out += "#line 1 1\n" + body + "\n#line " + std::to_string(number + 1) + " 0\n";
+        out.append("#line 1 1\n").append(body);
+        out.append("\n#line ").append(std::to_string(number + 1)).append(" 0\n");
     }
     source = std::move(out);
     return true;

@@ -154,10 +154,10 @@ void pack_body(const Grid& g, int body, const Grid::BodyState& s, const gfx::Rec
         if (s.squares) {
             const float dx = static_cast<float>(sx) + 0.5f - lcx;
             const float dy = static_cast<float>(sy) + 0.5f - lcy;
-            rx = static_cast<int>(std::floor(rest_x + dx * static_cast<float>(qc) -
-                                             dy * static_cast<float>(qs)));
-            ry = static_cast<int>(std::floor(rest_y + dx * static_cast<float>(qs) +
-                                             dy * static_cast<float>(qc)));
+            rx = static_cast<int>(
+                std::floor(rest_x + dx * static_cast<float>(qc) - dy * static_cast<float>(qs)));
+            ry = static_cast<int>(
+                std::floor(rest_y + dx * static_cast<float>(qs) + dy * static_cast<float>(qc)));
         }
         uint32_t now = 0, rest = 0, bit = 1;
         for (int dy = -1; dy <= 1; ++dy) {
@@ -422,7 +422,7 @@ void tint_spray(const lit::CellLook& look, std::vector<frame::SprayDrop>& drops)
         for (int k = 0; k < 3; ++k) {
             const int shift = 16 - 8 * k;
             const float v = static_cast<float>((d.color >> shift) & 0xFFu) * tint[k];
-            c |= static_cast<uint32_t>(std::clamp(v, 0.0f, 255.0f) + 0.5f) << shift;
+            c |= static_cast<uint32_t>(std::lround(std::clamp(v, 0.0f, 255.0f))) << shift;
         }
         d.color = c;
     }

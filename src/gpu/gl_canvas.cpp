@@ -96,7 +96,8 @@ bool GlCanvas::init(std::string& why) {
     }
 
     std::string log;
-    if (!build_programs(program_, cells_program_, body_program_, log) || !pipeline_.build(shader_dir_, log)) {
+    if (!build_programs(program_, cells_program_, body_program_, log) ||
+        !pipeline_.build(shader_dir_, log)) {
         why = log;
         return false;
     }

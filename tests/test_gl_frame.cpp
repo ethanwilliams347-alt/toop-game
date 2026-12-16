@@ -997,8 +997,8 @@ int main() {
                                     open |= bit;
                                 bit <<= 1;
                             }
-                        const size_t at = static_cast<size_t>(src.y + y) * ATLAS +
-                                          static_cast<size_t>(src.x + x);
+                        const size_t at =
+                            static_cast<size_t>(src.y + y) * ATLAS + static_cast<size_t>(src.x + x);
                         art[at] = solid.get_pixels()[static_cast<size_t>(gy) * WORLD_W + gx];
                         body_pack[at] = cell_pack::texel(static_cast<uint32_t>(ElementType::Wall),
                                                          open, open, 20u);
