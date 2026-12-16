@@ -530,7 +530,9 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
 
 ## Assets
 
-`assets/` is copied next to the exe at build time (minus `assets/wip/`); source
+`assets/` is copied next to the exe at build time (minus `assets/wip/`), and the
+game loads it from there wherever it is launched, or from `--root=<folder>`
+(`shell::enter_game_folder`; `just run` passes the repo root); source
 art is in `art_src/`. `assets/scenes.txt` lists scenes (material BMP, albedo
 BMP, optional prop list, then `mode=`, `size=`, `scale=`, `backdrop=` a
 `bg_*/backdrop.txt` directory, `level=`, `mood=` a `*_mood.txt` in that

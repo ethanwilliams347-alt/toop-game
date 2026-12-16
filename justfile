@@ -12,6 +12,23 @@ python := if os_family() == "windows" { "python" } else { "python3" }
 default:
     @just --list
 
+# Build just the game and start it, on the assets in this folder: edit a mood (F3) or a shader (F5) and reload it live.
+run *ARGS: _configure
+    cmake --build build --config Release --target SlopPhysics
+    .\build\Release\SlopPhysics.exe --root=. {{ARGS}}
+
+# Build everything: the game, the tests and the tools.
+build: _configure
+    cmake --build build --config Release
+
+# Build everything and run the tests. `just test -R grid_test` runs one suite.
+test *ARGS: build
+    ctest --test-dir build -C Release --output-on-failure {{ARGS}}
+
+# Only the first time; after that the build re-runs CMake itself when it has to.
+_configure:
+    if (!(Test-Path build/CMakeCache.txt)) { cmake -S . -B build }
+
 # Pre-PR pass: clang-format changed lines, clang-tidy changed files, ruff changed tools/ scripts, build, ctest.
 code_cleanup *ARGS:
     {{python}} tools/code_cleanup.py {{ARGS}}

@@ -102,8 +102,8 @@ static_assert(std::find(std::begin(COMMON_SIZES), std::end(COMMON_SIZES), WIDEST
                   std::end(COMMON_SIZES),
               "the widest view the art is held to has to be a size the menu offers");
 
-// Where the settings are remembered between runs. Beside the executable, in the
-// working directory the assets are already loaded relative to.
+// Where the settings are remembered between runs. Beside the executable:
+// main.cpp puts that folder in front when it is not the working directory.
 inline constexpr const char* SETTINGS_PATH = "settings.txt";
 
 // The three ways the window can be shown.

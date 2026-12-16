@@ -37,6 +37,22 @@ struct Display {
     gpu::GlCanvas* gl = nullptr;
 };
 
+// Makes the folder the game loads `assets/` from the working directory, so a run
+// is the same wherever it was launched from, and returns what to put in front of
+// the name of a file the game writes or remembers (settings.txt, recordings,
+// captures), which always live beside the executable.
+//
+// That folder is the executable's own, or `root` when it is given and holds
+// assets/scenes.txt: `just run` gives the source tree, so a mood or a shader
+// edited there reloads with no build in between. A `root` that does not hold it
+// is reported and the executable's own is used. Relative to where the game was
+// launched, so this has to be called before anything else moves.
+//
+// The answer is empty without a `root`: the two folders are then the same one,
+// and a bare name opens under any path, where fopen on Windows cannot open an
+// absolute one with letters outside the system's code page.
+std::string enter_game_folder(const char* root);
+
 // Opens the window, hidden, with the backend `want` asks for and VSync as
 // `vsync` says. GL that fails at any step -- no 3.3 core context, a missing
 // entry point, a shader that will not compile, an incomplete framebuffer -- is

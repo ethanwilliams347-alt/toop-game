@@ -69,10 +69,18 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #endif
 
 int main(int argc, char* argv[]) {
+    // First, because everything after it opens files. --root=<folder> loads assets/
+    // from there instead of from beside the exe.
+    const char* root = nullptr;
+    for (int i = 1; i < argc; ++i)
+        if (std::strncmp(argv[i], "--root=", 7) == 0) root = argv[i] + 7;
+    const std::string beside_exe = shell::enter_game_folder(root);
+    const std::string settings_path = beside_exe + SETTINGS_PATH;
+
     // Everything settings.txt says (game/display.h has the format). The renderer
     // can be overridden for this run by --renderer=gl|sdl; the override is not
     // saved, and the menu goes on showing the stored choice.
-    const DisplaySettings stored = load_settings();
+    const DisplaySettings stored = load_settings(settings_path.c_str());
     RendererChoice renderer_choice = stored.renderer;
     for (int i = 1; i < argc; ++i) {
         if (std::strncmp(argv[i], "--renderer=", 11) == 0 &&
@@ -351,7 +359,7 @@ int main(int argc, char* argv[]) {
                 // Persisted at the point it is kept, not on the way out of the
                 // menu: a crash between the two would otherwise lose a setting the
                 // player watched succeed.
-                out = menu::saved(save_settings(out.settings));
+                out = menu::saved(save_settings(out.settings, settings_path.c_str()));
             else
                 break;
         }
@@ -591,8 +599,8 @@ int main(int argc, char* argv[]) {
                 // material view -- each cell flat-coloured by what the pack says it
                 // is -- to see the material texture arrive and line up.
                 // GL only. F3 reloads the scene's mood file, so a mood is tuned
-                // with the game running: edit assets/<set>/<set>_mood.txt beside
-                // the exe and press it. One that does not parse keeps the mood
+                // with the game running: edit assets/<set>/<set>_mood.txt (in
+                // the source tree under `just run`, else beside the exe) and press it. One that does not parse keeps the mood
                 // already on screen and prints why.
                 if (e.key.keysym.sym == SDLK_F3 && !repeat && display.gl) {
                     const scene_list::SceneDef& def = scenes[static_cast<size_t>(active_scene)];
@@ -623,7 +631,8 @@ int main(int argc, char* argv[]) {
                 if (e.key.keysym.sym == SDLK_F12 && !repeat && display.gl) {
                     char name[32];
                     std::snprintf(name, sizeof(name), "frame_%03d.bmp", saved_frames++);
-                    const bool saved = shell::save_frame_bmp(*display.gl, name);
+                    const bool saved =
+                        shell::save_frame_bmp(*display.gl, (beside_exe + name).c_str());
                     record_notice = saved ? std::string("SAVED ") + name : "FRAME SAVE FAILED";
                     record_notice_timer = 2.0;
                 }
@@ -675,7 +684,7 @@ int main(int argc, char* argv[]) {
                         : "session_" + std::to_string(saved_logs + 1) + ".rec";
 
                     std::string log_error;
-                    if (session.save_recording(path.c_str(), &log_error)) {
+                    if (session.save_recording((beside_exe + path).c_str(), &log_error)) {
                         saved_logs++;
                         record_notice = "SAVED " + path + "  " +
                                         std::to_string(session.recording().steps.size()) + " STEPS";
