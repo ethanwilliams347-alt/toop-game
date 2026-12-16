@@ -22,6 +22,7 @@ ctest --test-dir build -C Release -R grid_test --output-on-failure
 .\build\Release\grid_bench.exe --focus                # the four A/B rows, 5 reps, ~4 min
 .\build\Release\preview_light.exe out.raw 90          # headless frame dump (default file: preview.raw, 90 steps)
 .\build\Release\replay_bless.exe all                  # re-bless replay_test, only for an intended sim change
+.\build\Release\replay_shot.exe tests/fixtures/replay_tarn.rec out.bmp step=240   # one true frame (scene name or .rec); from the repo root
 python tools/rawpng.py out.raw out.png 804 604
 
 just code_cleanup                                     # pre-PR pass, see below

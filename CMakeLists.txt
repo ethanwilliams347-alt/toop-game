@@ -238,6 +238,18 @@ add_library(slop_gpu OBJECT ${GPU_SOURCES})
 target_include_directories(slop_gpu PUBLIC src)
 target_link_libraries(slop_gpu PUBLIC SDL2-static)
 
+# The SDL shell: opening a display, render targets, textures from asset files,
+# the cell upload. A library now that a headless tool draws with it as well as the
+# game; everything here calls SDL, and the decisions around it that need none are
+# in game/display.h and the suites behind it.
+set(SHELL_SOURCES
+    src/shell/shell.cpp
+    src/shell/world_view.cpp
+)
+add_library(slop_shell OBJECT ${SHELL_SOURCES})
+target_include_directories(slop_shell PUBLIC src)
+target_link_libraries(slop_shell PUBLIC SDL2-static)
+
 # /MP lets cl compile a library's files side by side, which matters most for
 # slop_engine: every other target waits for it, and its ten files took seven
 # seconds one after another. Only the libraries get it, because every other
@@ -245,28 +257,18 @@ target_link_libraries(slop_gpu PUBLIC SDL2-static)
 #
 # MSBuild also builds several projects at once -- Directory.Build.rsp in the
 # repo root passes it -m, as `cmake --build --parallel` would -- and the two
-# multiply. Here the product is bounded by the libraries' 24
+# multiply. Here the product is bounded by the libraries' 30
 # files, a few seconds of a couple of compiles per hardware thread; /MP over
 # the old per-target source lists would have been 20 projects of 10 to 26
 # files each. /MP implies /FS, so the ASan build's /Zi PDBs are safe.
 if(MSVC)
     foreach(_lib slop_engine slop_render slop_backdrop slop_scene_props slop_frame slop_present
-                 slop_gpu)
+                 slop_gpu slop_shell)
         target_compile_options(${_lib} PRIVATE /MP)
     endforeach()
 endif()
 
-# The SDL shell: render targets, display modes, textures from asset files, the
-# cell upload. Only the game executable links it -- everything here calls SDL,
-# and every decision it used to make inline now lives behind a suite.
-#
-# With one user it stays a source list rather than a library: there is no
-# second compile to save.
-set(SHELL_SOURCES
-    src/shell/shell.cpp
-)
-
-add_executable(SlopPhysics src/main.cpp ${SHELL_SOURCES})
+add_executable(SlopPhysics src/main.cpp)
 
 target_include_directories(SlopPhysics PRIVATE src)
 
@@ -276,7 +278,7 @@ target_include_directories(SlopPhysics PRIVATE src)
 # that has it (this, golden_frame_test, gl_frame_test, present_test,
 # preview_bodies, preview_backdrop).
 target_link_libraries(SlopPhysics PRIVATE slop_engine slop_render slop_backdrop slop_scene_props
-                      slop_frame slop_present slop_gpu SDL2main SDL2-static)
+                      slop_frame slop_present slop_gpu slop_shell SDL2main SDL2-static)
 
 # main.cpp loads assets by a path relative to the working directory, not
 # relative to the source tree, so they have to sit next to the built executable
@@ -659,13 +661,14 @@ if(BUILD_TESTING)
     target_link_libraries(preview_backdrop PRIVATE slop_engine slop_render slop_backdrop
                           slop_scene_props slop_frame SDL2-static)
 
-    # One frame of a scene through the GL renderer in its mood (or another, or
-    # legacy), saved as a BMP: the Wave 4 side-by-side screenshots. GL in a hidden
-    # window, so it needs a driver; asserts nothing.
-    add_executable(preview_frame tests/preview_frame.cpp)
-    target_include_directories(preview_frame PRIVATE src tests)
-    target_link_libraries(preview_frame PRIVATE slop_engine slop_render slop_backdrop
-                          slop_scene_props slop_frame slop_gpu SDL2-static)
+    # One true frame, saved as a BMP: a scene or a session log stepped by Session
+    # and drawn by the game's own WorldView, player, enemies and HUD included. GL in
+    # a hidden window, so it needs a driver; asserts nothing.
+    add_executable(replay_shot tests/replay_shot.cpp)
+    target_include_directories(replay_shot PRIVATE src tests)
+    target_link_libraries(replay_shot PRIVATE slop_engine slop_render slop_backdrop
+                          slop_scene_props slop_frame slop_present slop_gpu slop_shell
+                          SDL2-static)
 
     # Burn timing and burn shape, in numbers. Not an add_test() for the same
     # reason preview_light is not: what it reports is a matter of taste, and a

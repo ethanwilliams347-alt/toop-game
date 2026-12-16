@@ -129,7 +129,7 @@ public:
     int scale_length(int world_length) const { return world_length * scale_; }
 
     // World-cell coordinates of the viewport's top-left corner -- what the texture
-    // upload in main.cpp reads the visible rect's pixels from. Floored, so the cell
+    // upload in the shell reads the visible rect's pixels from. Floored, so the cell
     // named here is always the one the fractional view sits inside rather than the
     // nearest one, which is what makes frac_x() below non-negative and the render
     // offset a shift in one direction only.
@@ -145,7 +145,7 @@ public:
 
     // How far into that cell the view actually is, 0 to just under 1. The renderer
     // draws the world texture shifted left/up by this much of a cell so the world
-    // scrolls smoothly between whole-cell uploads. main.cpp uploads one extra cell
+    // scrolls smoothly between whole-cell uploads. The shell uploads one extra cell
     // of margin to cover the sliver this exposes.
     float frac_x() const { return view_fx_ - static_cast<float>(view_x()); }
     float frac_y() const { return view_fy_ - static_cast<float>(view_y()); }
