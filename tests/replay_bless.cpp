@@ -47,7 +47,8 @@ bool bless(const Fixture& f) {
 
     std::printf("%s:\n", f.name);
     bool covered = r.still_playing;
-    if (!covered) std::printf("  the run ended part-way: shorten the script or keep the player alive\n");
+    if (!covered)
+        std::printf("  the run ended part-way: shorten the script or keep the player alive\n");
     const auto least = values(f.least), seen = values(r.seen);
     for (size_t i = 0; i < least.size(); ++i) {
         const bool enough = seen[i] >= least[i];
@@ -60,9 +61,7 @@ bool bless(const Fixture& f) {
         return false;
     }
     const std::string diff = first_difference(was, r.rows);
-    std::printf("  %s\n", !had            ? "new fingerprints"
-                          : diff.empty() ? "unchanged"
-                                         : diff.c_str());
+    std::printf("  %s\n", !had ? "new fingerprints" : diff.empty() ? "unchanged" : diff.c_str());
     return covered;
 }
 }  // namespace

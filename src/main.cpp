@@ -1013,7 +1013,8 @@ int main(int argc, char* argv[]) {
                         record_notice = "SAVED " + path + "  " +
                                         std::to_string(session.recording().steps.size()) + " STEPS";
                         std::printf("Recorded session written to %s: %d steps, seed %llu\n",
-                                    path.c_str(), static_cast<int>(session.recording().steps.size()),
+                                    path.c_str(),
+                                    static_cast<int>(session.recording().steps.size()),
                                     static_cast<unsigned long long>(world_seed));
                     } else {
                         record_notice = "COULD NOT SAVE THE SESSION LOG";
@@ -1068,8 +1069,8 @@ int main(int argc, char* argv[]) {
             const float speed = DebugView::PAN_CELLS_PER_SECOND *
                                 (fast ? DebugView::PAN_FAST_MULTIPLIER : 1.0f) *
                                 static_cast<float>(frame_time);
-            debug.pan(pan_x * speed, pan_y * speed, mode.padded_w(view_scale), mode.padded_h(view_scale),
-                      session.world_w(), session.world_h());
+            debug.pan(pan_x * speed, pan_y * speed, mode.padded_w(view_scale),
+                      mode.padded_h(view_scale), session.world_w(), session.world_h());
         }
 
         // The viewport follows the player, clamped at the world's edges. Recomputed
@@ -1083,9 +1084,8 @@ int main(int argc, char* argv[]) {
             // not an oversight: debug.pan already clamps its own centre to the world
             // rect, so an unclamped follow here would disagree with the thing feeding
             // it. This camera is for inspecting the world that exists.
-            camera.follow(debug.cam_x, debug.cam_y,
-                          mode.padded_w(view_scale), mode.padded_h(view_scale), session.world_w(),
-                          session.world_h());
+            camera.follow(debug.cam_x, debug.cam_y, mode.padded_w(view_scale),
+                          mode.padded_h(view_scale), session.world_w(), session.world_h());
         } else {
             camera.follow_mode(static_cast<float>(run.player.center_x()),
                                static_cast<float>(run.player.center_y()), mode.padded_w(view_scale),
@@ -1164,8 +1164,9 @@ int main(int argc, char* argv[]) {
             const Session::StepReport did = session.step(input);
             tick_animation();
             if (did.recording_stopped)
-                std::fprintf(stderr, "Session recording stopped at %d steps (half an hour); "
-                                     "F9 still writes what was recorded up to that point.\n",
+                std::fprintf(stderr,
+                             "Session recording stopped at %d steps (half an hour); "
+                             "F9 still writes what was recorded up to that point.\n",
                              static_cast<int>(Session::MAX_RECORDED_STEPS));
             if (did.poses_toggled) {
                 record_notice =
@@ -1187,9 +1188,8 @@ int main(int argc, char* argv[]) {
         // alpha keep climbing on the frames that buy no step at all; the flag is the
         // last step's, which is the step that position was taken from.
         const float alpha = frame_pacer.alpha(debug.paused);
-        const present::Point was =
-            present::visual_at(session.prev_cell_x(), session.prev_cell_y(), session.prev_rem_x(),
-                               session.prev_rem_y());
+        const present::Point was = present::visual_at(session.prev_cell_x(), session.prev_cell_y(),
+                                                      session.prev_rem_x(), session.prev_rem_y());
         const present::Point now = present::player_visual(run.player);
         const pacer::Interpolated draw_player =
             pacer::interpolate(was.x, was.y, now.x, now.y, alpha, run.player.teleported());
