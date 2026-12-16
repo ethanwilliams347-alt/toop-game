@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "game/camera.h"
 #include "physics/element.h"
 #include "physics/grid.h"
 
@@ -98,8 +99,8 @@ struct DebugView {
     void detach_camera(float center_x, float center_y, int viewport_w, int viewport_h,
                        int world_w, int world_h) {
         free_camera = true;
-        cam_x = clamp_centre(center_x, viewport_w, world_w);
-        cam_y = clamp_centre(center_y, viewport_h, world_h);
+        cam_x = clamp_centre(center_x, viewport_w, world_w, 0.5f);
+        cam_y = clamp_centre(center_y, viewport_h, world_h, Camera::VERTICAL_ANCHOR);
     }
 
     void attach_camera() { free_camera = false; }
@@ -118,8 +119,8 @@ struct DebugView {
     // viewport -- there the view cannot move at all, so neither should this.
     void pan(float dx_cells, float dy_cells, int viewport_w, int viewport_h,
              int world_w, int world_h) {
-        cam_x = clamp_centre(cam_x + dx_cells, viewport_w, world_w);
-        cam_y = clamp_centre(cam_y + dy_cells, viewport_h, world_h);
+        cam_x = clamp_centre(cam_x + dx_cells, viewport_w, world_w, 0.5f);
+        cam_y = clamp_centre(cam_y + dy_cells, viewport_h, world_h, Camera::VERTICAL_ANCHOR);
     }
 
     // --- the cell inspector ------------------------------------------------
@@ -134,10 +135,15 @@ private:
         return v < lo ? lo : (v > hi ? hi : v);
     }
 
-    static float clamp_centre(float v, int viewport_len, int world_len) {
-        const float half = static_cast<float>(viewport_len) / 2.0f;
+    // `anchor` is how far down (or across) the viewport the camera holds what it
+    // follows, as a fraction: half across, Camera::VERTICAL_ANCHOR down. It has to
+    // be the camera's own. With half used both ways, the lowest centre allowed put
+    // the view 0.3 of a viewport short of the world's bottom, so detaching beside
+    // the player jumped up and the ground could not be panned to at all.
+    static float clamp_centre(float v, int viewport_len, int world_len, float anchor) {
         if (world_len <= viewport_len) return static_cast<float>(world_len) / 2.0f;
-        return clamp(v, half, static_cast<float>(world_len) - half);
+        const float lead = static_cast<float>(viewport_len) * anchor;
+        return clamp(v, lead, static_cast<float>(world_len - viewport_len) + lead);
     }
 };
 
