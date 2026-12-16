@@ -25,6 +25,7 @@
 #include <new>
 #include <string>
 #include "game/run.h"
+#include "present/feedback.h"
 #include "game/session.h"
 #include "test_util.h"
 
@@ -125,17 +126,23 @@ struct Coverage {
     int most_enemies = 0;
     bool spawned = false;
     int struck = 0;
+    int most_specks = 0;
 };
 
 Coverage run_pass(Run& run) {
     run.reset(SEED);
     build(run);
     Coverage c;
+    // It runs once a step too, and nowhere else is it held to this.
+    present::Feedback feedback;
     allocations.store(0);
     counting.store(true);
     for (int i = 0; i < STEPS; ++i) {
         const int alive_before = run.enemies_alive();
         run.step(input_for(i));
+        feedback.step(run, static_cast<float>(run.player.center_x()),
+                      static_cast<float>(run.player.center_y()));
+        if (feedback.specks() > c.most_specks) c.most_specks = feedback.specks();
         // Read inside the counted window on purpose: these are the accessors a
         // frame calls, and they must not allocate either.
         if (input_for(i).command.kind == Command::Kind::SpawnEnemy)
@@ -204,6 +211,7 @@ int main() {
           std::to_string(first.most_enemies) + " enemies at most");
     check("...and drops a loose body on an enemy", first.struck > 0,
           std::to_string(first.struck) + " struck");
+    check("...and raises dust", first.most_specks > 0, std::to_string(first.most_specks));
     check("both passes are the same world, so the second needs nothing new",
           second.loosed == first.loosed && second.digs == first.digs &&
               second.falling_steps == first.falling_steps);

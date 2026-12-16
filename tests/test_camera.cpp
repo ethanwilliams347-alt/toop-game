@@ -234,5 +234,23 @@ int main() {
               "right edge " + std::to_string(right) + " vs window " + std::to_string(V * SCALE));
     }
 
+    // A shaken frame is drawn through a moved copy.
+    {
+        Camera c;
+        c.follow(900.0f, 500.0f, VIEWPORT_W, VIEWPORT_H, WORLD_W, WORLD_H);
+        const float x = c.view_fx(), y = c.view_fy();
+        const Camera s = c.shifted(1.5f, -2.0f, VIEWPORT_W, VIEWPORT_H, WORLD_W, WORLD_H, false);
+        check("shifted moves the copy", near(s.view_fx(), x + 1.5f) && near(s.view_fy(), y - 2.0f));
+        check("...and not the camera the cursor is read through",
+              c.view_fx() == x && c.view_fy() == y);
+        c.follow(0.0f, 5000.0f, VIEWPORT_W, VIEWPORT_H, WORLD_W, WORLD_H);
+        const Camera held = c.shifted(-3.0f, 3.0f, VIEWPORT_W, VIEWPORT_H, WORLD_W, WORLD_H, false);
+        check("...and never past the world's edge",
+              held.view_fx() == c.view_fx() && held.view_fy() == c.view_fy());
+        const Camera free = c.shifted(-3.0f, 3.0f, VIEWPORT_W, VIEWPORT_H, WORLD_W, WORLD_H, true);
+        check("...except sideways, in a world whose sides are open",
+              near(free.view_fx(), c.view_fx() - 3.0f) && free.view_fy() == c.view_fy());
+    }
+
     return report();
 }

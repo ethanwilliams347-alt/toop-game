@@ -67,6 +67,18 @@ public:
         view_fy_ = clamp_view(desired_y, viewport_h, world_h);
     }
 
+    // The same camera moved by a few cells, still inside the world on the axes
+    // `unclamped` (as follow_mode takes it) holds it inside. For drawing a shaken
+    // frame with: the one the cursor is aimed through stays where it is, or a shake
+    // would move what the player is pointing at.
+    Camera shifted(float dx, float dy, int viewport_w, int viewport_h, int world_w, int world_h,
+                   bool unclamped) const {
+        Camera c = *this;
+        c.view_fx_ = unclamped ? view_fx_ + dx : clamp_view(view_fx_ + dx, viewport_w, world_w);
+        c.view_fy_ = clamp_view(view_fy_ + dy, viewport_h, world_h);
+        return c;
+    }
+
     // The vertical framing is not centred, and it is a constant rather than a knob.
     // The player sits VERTICAL_ANCHOR of the way down the viewport wherever the view
     // is unclamped.
