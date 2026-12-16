@@ -1044,12 +1044,24 @@ int main() {
                 const gfx::FPoint centre{BW * S * 0.5f, BH * S * 0.5f};
                 const gfx::FRect where_at{AT_X * S, AT_Y * S, BW * S, BH * S};
                 cell_pack::CellPack slab_pack;
+                std::vector<uint32_t> slab_texels;
+                // The light the slab stands in, and how hot it is.
+                lit::LitFrame slab_light = neutral_frame(camera);
+                uint32_t degrees = 20u;
                 const auto draw_slab = [&](const lit::CellLook& look, bool as_body, double angle,
                                            gfx::BodyBlit body, std::vector<uint32_t>& out) {
                     slab_pack.pack(solid, vx, vy, PADDED_W, PADDED_H,
                                    as_body ? slab_cells : std::vector<frame::HiddenCell>{});
-                    gl->upload_cell_pack(slab_pack.texels().data(), slab_pack.width(),
-                                         slab_pack.height());
+                    slab_texels = slab_pack.texels();
+                    // Under a body too: its hidden cells are as hot as it is, and
+                    // must not glow through it.
+                    for (int y = 0; y < BH; ++y)
+                        for (int x = 0; x < BW; ++x) {
+                            uint32_t& t =
+                                slab_texels[static_cast<size_t>(AT_Y + y) * PADDED_W + AT_X + x];
+                            t = (t & 0xFF00FFFFu) | (degrees << 16);
+                        }
+                    gl->upload_cell_pack(slab_texels.data(), slab_pack.width(), slab_pack.height());
                     if (as_body)
                         gl->update_texture(colour, nullptr, without.data(), PADDED_W * 4);
                     else
@@ -1063,7 +1075,7 @@ int main() {
                     gl->fill_rect(gfx::Rect{0, 0, W, H});
                     gl->blit_cells(colour, gfx::FRect{0.0f, 0.0f, PADDED_W * S, PADDED_H * S});
                     if (as_body) gl->blit_body(atlas, src, where_at, angle, centre, body);
-                    const bool ok = gl->resolve_lit(neutral_frame(camera));
+                    const bool ok = gl->resolve_lit(slab_light);
                     gl->read_pixels(out);
                     return ok;
                 };
@@ -1169,6 +1181,99 @@ int main() {
                 full.sun_dir[0] = -1.0f;
                 draw_slab(full, true, 0.0, home, as_body);
                 check("a body is still its cells after a reload", worst_of(as_cells, as_body) <= 1);
+
+                // --- the glow of a hot solid (material.glsl, heat_glow) ---
+                //
+                // The same slab as wood and as charcoal, at a given heat, standing
+                // and loose.
+                const auto make_slab = [&](ElementType type, uint32_t heat) {
+                    degrees = heat;
+                    for (int y = 0; y < BH; ++y)
+                        for (int x = 0; x < BW; ++x) {
+                            const int gx = vx + AT_X + x, gy = vy + AT_Y + y;
+                            solid.set_element(gx, gy, type);
+                            const size_t at = static_cast<size_t>(src.y + y) * ATLAS +
+                                              static_cast<size_t>(src.x + x);
+                            art[at] = solid.get_pixels()[static_cast<size_t>(gy) * WORLD_W + gx];
+                            body_pack[at] = (body_pack[at] & 0x00FFFF00u) |
+                                            static_cast<uint32_t>(type) | (heat << 24);
+                        }
+                    gl->update_texture(atlas, nullptr, art.data(), ATLAS * 4);
+                    gl->upload_body_pack(ATLAS, ATLAS, gfx::Rect{0, 0, ATLAS, ATLAS},
+                                         body_pack.data(), ATLAS * 4);
+                };
+                const size_t WOOD = static_cast<size_t>(ElementType::Wood);
+                const size_t CHARRED = static_cast<size_t>(ElementType::Charred);
+                full.texture[WOOD] = "materials_wood";
+                full.texture[CHARRED] = "materials_charred";
+                full.strength[WOOD] = full.strength[CHARRED] = 0.6f;
+                full.rim[WOOD] = full.rim[CHARRED] = 0.3f;
+                lit::LitFrame night = slab_light;
+                for (float& a : night.ambient) a = 0.0f;
+                lit::LightConstants no_glow = dark_cells;
+                for (auto& c : no_glow.glow) c[0] = c[1] = c[2] = 0.0f;
+                const lit::LitFrame day = slab_light;
+                const auto slab_red = [&](const std::vector<uint32_t>& px) {
+                    return red(px, AT_X, AT_Y, BW, BH);
+                };
+
+                std::vector<uint32_t> cold, hot, dark;
+                make_slab(ElementType::Wood, 20u);
+                draw_slab(full, false, 0.0, home, cold);
+                gl->set_light_constants(no_glow);
+                draw_slab(full, false, 0.0, home, dark);
+                check("cold wood has no glow at all", worst_of(cold, dark) == 0);
+                gl->set_light_constants(dark_cells);
+                make_slab(ElementType::Wood, 130u);
+                draw_slab(full, false, 0.0, home, hot);
+                std::printf("  wood: red %.1f at 20 degrees, %.1f at 130\n", slab_red(cold),
+                            slab_red(hot));
+                check("wood reddens before it catches", slab_red(hot) > slab_red(cold) + 15.0);
+                draw_slab(off, false, 0.0, home, hot);
+                make_slab(ElementType::Wood, 20u);
+                draw_slab(off, false, 0.0, home, cold);
+                check("with the look off heat does not show", worst_of(cold, hot) == 0);
+
+                // At night a glow is all there is to see: every cell of hot wood,
+                // and of charcoal the cracks, with a trace on its face.
+                slab_light = night;
+                draw_slab(full, false, 0.0, home, dark);
+                make_slab(ElementType::Wood, 130u);
+                draw_slab(full, false, 0.0, home, hot);
+                check("cold wood is black at night and hot wood is not",
+                      slab_red(dark) < 1.0 && slab_red(hot) > 40.0,
+                      std::to_string(slab_red(dark)) + " and " + std::to_string(slab_red(hot)));
+                make_slab(ElementType::Charred, 240u);
+                draw_slab(full, false, 0.0, home, hot);
+                int cracks = 0;
+                double crack_red = 0.0, face_red = 0.0;
+                for (int y = 0; y < BH; ++y)
+                    for (int x = 0; x < BW; ++x) {
+                        const double r = red(hot, AT_X + x, AT_Y + y, 1, 1);
+                        if (r > 120.0) ++cracks;
+                        (r > 120.0 ? crack_red : face_red) += r;
+                    }
+                crack_red /= std::max(cracks, 1);
+                face_red /= std::max(BW * BH - cracks, 1);
+                std::printf("  charcoal: %d of %d cells are cracks, red %.1f against %.1f\n",
+                            cracks, BW * BH, crack_red, face_red);
+                check("charcoal glows in its cracks and barely on its face",
+                      cracks > 10 && cracks < BW * BH / 2 && crack_red > 3.0 * face_red);
+
+                // Breaking off and settling, by day and by night: no jump in either.
+                int apart = 0;
+                for (const lit::LitFrame& under : {day, night})
+                    for (const ElementType type : {ElementType::Wood, ElementType::Charred}) {
+                        slab_light = under;
+                        make_slab(type, type == ElementType::Wood ? 120u : 225u);
+                        draw_slab(full, false, 0.0, home, as_cells);
+                        draw_slab(full, true, 0.0, home, as_body);
+                        apart = std::max(apart, worst_of(as_cells, as_body));
+                        draw_slab(full, true, 0.0, gfx::BodyBlit{vx + 7, vy + 11, 1.0f}, as_body);
+                        apart = std::max(apart, worst_of(as_cells, as_body));
+                    }
+                std::printf("  hot body: off its cells by %d at most, loose or at rest\n", apart);
+                check("a hot piece glows as the cells it was and will be", apart <= 1);
                 gl->destroy_texture(atlas);
             }
 

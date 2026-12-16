@@ -1,5 +1,5 @@
-// How a solid material looks under the multiply model: tint, tile and rim, by
-// ElementType. Included by cells.frag (a cell) and body.frag (the same cell in a
+// How a solid material looks under the multiply model: tint, tile, rim and the
+// glow of its own heat, by ElementType. Included by cells.frag (a cell) and body.frag (the same cell in a
 // piece that has broken loose), so a beam cannot be one thing standing and
 // another falling. The caller finds the tile value and the open neighbours, which
 // is where the two differ; every number after that is worked out here.
@@ -9,6 +9,8 @@ uniform float u_strength[16];
 uniform float u_rim[16];
 uniform float u_tile_mean[16];  // < 0: no tile for this type
 uniform sampler2D u_tiles;      // 64x64 per type, side by side, grey
+uniform vec3 u_glow[16];        // linear colour at full heat (material_look::Heat)
+uniform vec3 u_glow_curve[16];  // x dark up to here, y 1 / degrees to full, z skin
 uniform vec2 u_sun_dir;         // the way the sun's light travels, +y down
 
 const int TILE = 64;
@@ -45,6 +47,24 @@ float rim_factor(vec2 n, int open, float baked) {
 }
 
 float rim_gain(int ti, float factor) { return 1.0 + u_rim[ti] * 0.5 * factor; }
+
+// 1 in a crack of the type's tile, 0 on its face. A crack is drawn at the tile's
+// darkest grey, well clear of every other (assets/materials/README.md, Charred).
+// A mood that gives the type no tile has no cracks to draw, so the whole of it is
+// taken as half of one: dimmer than a crack, but still alight.
+float crack_of(int ti, float value) {
+    return u_tile_mean[ti] < 0.0 ? 0.5 : (value < 0.35 ? 1.0 : 0.0);
+}
+
+// The light a solid gives off at `degrees`, linear, for the emissive attachment.
+// Never in its colour: that is multiplied by the light on it, and an ember is as
+// bright at midnight as at noon.
+vec3 heat_glow(int ti, uint degrees, float crack) {
+    vec3 curve = u_glow_curve[ti];
+    float h = clamp((float(degrees) - curve.x) * curve.y, 0.0, 1.0);
+    h = h * h * (3.0 - 2.0 * h);
+    return u_glow[ti] * h * mix(curve.z, 1.0, crack);
+}
 
 vec3 to_linear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));

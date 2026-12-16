@@ -21,7 +21,8 @@
 // The second output is the emissive attachment of a lit frame (the multiply
 // light model, src/gpu/pass_graph.h): the light a cell gives off itself, linear,
 // u_emissive[type] of its own colour (render/material_look.h: a flame all of its
-// colour, everything else none). Its alpha is the colour's, so a part-full
+// colour, everything else none) plus, with the look on, the glow of a hot solid
+// (material.glsl's heat_glow). Its alpha is the colour's, so a part-full
 // cell blends its glow as it blends its paint. Outside a lit frame only
 // attachment 0 is drawn to and it goes nowhere, so the legacy output above is
 // still exactly a blit.
@@ -38,6 +39,8 @@
 //   - rim: an exposed edge of a solid brightened, more where it faces the sun.
 //     The normal is faked from which of the eight neighbours are open (Rain
 //     World's trick), so it needs nothing but the pack;
+//   - heat: wood about to catch reddens and charcoal glows in its cracks, both as
+//     light of their own in the emissive output;
 //   - water: see liquid() below; oil a dark sheen; steam soft, thin puffs.
 // The solids' half of that is material.glsl, shared with a loose piece (body.frag).
 // Every one is a function of the cell's own texel and its neighbours', so a
@@ -236,8 +239,14 @@ void main() {
                 rgb *= u_tint[ti];
                 // A tile on a static material only: a powder keeps its per-cell
                 // jitter (and a mood that names a tile for one is refused).
-                if (shade == SHADE_SOLID && u_tile_mean[ti] >= 0.0)
-                    rgb *= tile_gain(ti, tile(c.r, u_origin + p));
+                if (shade == SHADE_SOLID) {
+                    float t = 0.0;
+                    if (u_tile_mean[ti] >= 0.0) {
+                        t = tile(c.r, u_origin + p);
+                        rgb *= tile_gain(ti, t);
+                    }
+                    o_emissive.rgb += heat_glow(ti, c.b, crack_of(ti, t));
+                }
                 if ((c.a & FLAG_OCCLUDER) != 0u && u_rim[ti] > 0.0)
                     rgb *= rim_gain(ti, rim_of(p));
             }

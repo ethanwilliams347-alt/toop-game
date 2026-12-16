@@ -599,6 +599,10 @@ lit::LightConstants LightField::gpu_constants() {
         c.shade[i] = static_cast<float>(look.shade);
         c.stops_rain[i] = material_look::stops_rain(type) ? 1.0f : 0.0f;
         std::copy(std::begin(look.view), std::end(look.view), std::begin(c.view[i]));
+        std::copy(std::begin(look.heat.glow), std::end(look.heat.glow), std::begin(c.glow[i]));
+        c.glow_curve[i][0] = look.heat.from;
+        c.glow_curve[i][1] = 1.0f / (look.heat.full - look.heat.from);
+        c.glow_curve[i][2] = look.heat.skin;
     }
     // A number no material has should never reach a shader. If one does, it is
     // opaque magenta in the material view rather than invisible.
