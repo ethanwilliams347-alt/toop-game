@@ -82,22 +82,17 @@ enum class Field : uint8_t { Tint, Texture, Strength, Rim, Reflect, Spec, Depth 
 
 inline constexpr bool takes(Shade s, Field f) {
     switch (s) {
-        case Shade::Air:
-            return false;
-        case Shade::Powder:
-            return f == Field::Tint || f == Field::Rim;
+        case Shade::Air:    return false;
+        case Shade::Powder: return f == Field::Tint || f == Field::Rim;
         case Shade::Solid:
             return f == Field::Tint || f == Field::Texture || f == Field::Strength ||
                    f == Field::Rim;
-        case Shade::Clear:
-            return f != Field::Rim;
-        case Shade::Film:
-            return f == Field::Tint || f == Field::Spec || f == Field::Depth;
+        case Shade::Clear: return f != Field::Rim;
+        case Shade::Film:  return f == Field::Tint || f == Field::Spec || f == Field::Depth;
         // A flame's cells ignore the tint, but the sparks it throws are spray and
         // take it (present::tint_spray).
         case Shade::Vapour:
-        case Shade::Flame:
-            return f == Field::Tint;
+        case Shade::Flame:  return f == Field::Tint;
     }
     return false;
 }

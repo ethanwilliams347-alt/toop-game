@@ -117,8 +117,7 @@ inline constexpr uint32_t hidden_texel(ElementType fill, uint8_t temperature) {
 }
 
 inline constexpr uint32_t PAD_TEXEL = texel_of(Element{});
-static_assert(PAD_TEXEL == 20u << 16,
-              "cells.frag and light_gather.frag write the pad texel out");
+static_assert(PAD_TEXEL == 20u << 16, "cells.frag and light_gather.frag write the pad texel out");
 
 // The buffer, kept between frames. One per renderer.
 //

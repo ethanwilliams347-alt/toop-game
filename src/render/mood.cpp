@@ -94,7 +94,7 @@ bool element_named(const std::string& name, ElementType& out) {
 struct MaterialKey {
     const char* key;
     material_look::Field field;
-    float MaterialLook::*number;
+    float MaterialLook::* number;
 };
 constexpr MaterialKey MATERIAL_KEYS[] = {
     {"tint", material_look::Field::Tint, nullptr},

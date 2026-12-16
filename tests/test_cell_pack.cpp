@@ -26,9 +26,9 @@
 // needs no line here.
 static_assert(cell_pack::occludes(ElementType::Sand) && cell_pack::occludes(ElementType::Wall) &&
               cell_pack::occludes(ElementType::Wood) && cell_pack::occludes(ElementType::Charred));
-static_assert(!cell_pack::occludes(ElementType::Empty) && !cell_pack::occludes(ElementType::Water) &&
-              !cell_pack::occludes(ElementType::Oil) && !cell_pack::occludes(ElementType::Steam) &&
-              !cell_pack::occludes(ElementType::Fire));
+static_assert(!cell_pack::occludes(ElementType::Empty) &&
+              !cell_pack::occludes(ElementType::Water) && !cell_pack::occludes(ElementType::Oil) &&
+              !cell_pack::occludes(ElementType::Steam) && !cell_pack::occludes(ElementType::Fire));
 static_assert(material_look::open_air(ElementType::Empty) &&
               material_look::open_air(ElementType::Steam) &&
               material_look::open_air(ElementType::Fire));

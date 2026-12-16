@@ -263,7 +263,8 @@ int main() {
     rejects("reject: material Empty", M + "material Empty tint=1,1,1\n", 2);
     rejects("reject: material with no name", M + "material\n", 2);
     rejects("reject: material with no field", M + "material Sand\n", 2);
-    rejects("reject: material named twice", M + "material Sand rim=1\nmaterial Sand tint=1,1,1\n", 3);
+    rejects("reject: material named twice", M + "material Sand rim=1\nmaterial Sand tint=1,1,1\n",
+            3);
     rejects("reject: material tint above 2", M + "material Sand tint=1,2.5,1\n", 2);
     rejects("reject: material texture with an extension", M + "material Wall texture=a.bmp\n", 2);
     rejects("reject: material texture with a folder", M + "material Wall texture=a/b\n", 2);
