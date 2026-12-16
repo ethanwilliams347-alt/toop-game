@@ -80,7 +80,8 @@ textures, draw calls.
 | New scene | `assets/scenes.txt`, a level file, BMPs | `scene_test`, `scene_list_test` |
 | Bind a sprite | `python tools/load_sprite.py <key> <file.bmp>` | never hardcode asset paths |
 | What appears on screen from game state | `src/present/present.*` | `present_test` |
-| How an event feels: shake, dust | `src/present/feedback.*` (`REACTIONS_TO`) | `feedback_test` (`trace` prints the shake), `TUNING.md` |
+| How an event feels: shake, dust, which sound | `src/present/feedback.*` (`REACTIONS_TO`) | `feedback_test` (`trace` prints the shake), `TUNING.md` |
+| What a sound is made of, or how sounds mix | `src/audio/sound.h` (`RECIPES`), `src/audio/mixer.*` | `audio_test`; `sound_probe` writes a WAV; `TUNING.md` |
 | What the world reports doing | `src/physics/world_note.h`; `Grid::note*` in `grid.cpp` and `bodies.cpp` | `world_note_test` (`trace` prints each event); `replay_test` unchanged |
 | Draw order, layers, light pass | `src/render/frame.cpp` (`frame::LAYERS`); on GL with a multiply mood, `src/gpu/pass_graph.h` | `golden_frame_test`, `gl_frame_test` |
 | Lighting, atmosphere, material looks | `src/render/light.*` (CPU, the reference); `src/render/mood.*` (the scene's `*_mood.txt`); `src/gpu/pipeline.*` + `assets/shaders/light_*.frag`, `sun.frag`, `resolve.frag`, `weather*`, `bloom_*.frag`, `post.frag`, `cells.frag` (GL multiply model) | `light_test`, `gl_frame_test`, `preview_light.exe`, `replay_shot.exe`, `grid_bench --focus` light rows |
@@ -110,6 +111,7 @@ textures, draw calls.
                                            physics/   <--- scene/
                                                            (parsers for assets/)
            util/ (header-only, std only) is below scene/ and render/backdrop_set
+           audio/ (std only) is below present/ (sound.h alone) and shell/ (the mixer)
 ```
 
 Arrows point from includer to included.
@@ -119,8 +121,9 @@ Arrows point from includer to included.
 | `src/physics/` | itself, std | anything else in `src/` | never |
 | `src/scene/` | `physics/`, `util/` | `render/`, `game/`, `present/`, `shell/` | never |
 | `src/util/` | std | everything in `src/` | never (and not includable from `physics/`: it uses float) |
-| `src/game/` | `physics/`, `scene/` | `render/` record types, `present/`, `shell/` | no |
-| `src/present/` | `game/`, `physics/`, `render/frame.h` record types | `shell/` | headers only (via `frame.h`), no calls |
+| `src/audio/` | std | everything else in `src/` | never |
+| `src/game/` | `physics/`, `scene/` | `render/` record types, `present/`, `audio/`, `shell/` | no |
+| `src/present/` | `game/`, `physics/`, `render/frame.h` record types, `audio/sound.h` | `shell/`, `audio/mixer.h` | headers only (via `frame.h`), no calls |
 | `src/render/` light, player_anim, cell_pack, hidden_cell, backdrop_set, backdrop_wrap, depth_rig, mood, lit_frame | `physics/` (read const), `util/`, each other | `game/run.h`, `present/`, `shell/` | never |
 | `src/render/` frame, overlay; `src/ui/` | the above, `game/camera.h`, `game/display.h`, `game/settings_menu.h` (the menu's rows as text), `physics/material.h` (hotbar) | `game/run.h`, `present/`, `shell/` | yes |
 | `src/gpu/` | `render/canvas.h`, `render/lit_frame.h` (both std-only), std | everything else in `src/` | yes (SDL's GL context and `SDL_opengl.h`; only `gl.h` includes the latter) |
@@ -216,7 +219,7 @@ Arrows point from includer to included.
   thing that steps the game: `main()` and every replay go through it, and it
   hands out the `Run` const.
 - `events.h` -- what happened in a step (kills, hits, slams, digs, and the grid's
-  world notes) for shake, dust and, later, sound to react to.
+  world notes) for shake, dust and sound to react to.
 - `level.h` / `.cpp` -- `level::start`: everything between choosing a scene and
   its first step.
 - `boot.h`, `scene_activation.h` -- decisions `main()` makes before the first
@@ -259,9 +262,18 @@ Arrows point from includer to included.
   frame record types: paints the enemy atlas, builds enemy/arrow sprite lists,
   writes HUD text. No SDL calls.
 - `feedback.h` / `.cpp` -- `Feedback`: one table from `Event::Kind` to a camera
-  shake and a burst of specks, stepped once per simulation step. The specks go
-  out with the spray, so they are lit. Adding an event kind without a row does
-  not compile.
+  shake, a burst of specks and a sound, stepped once per simulation step. The
+  specks go out with the spray, so they are lit. `heard()` is the sounds the last
+  step asked for, at most one of each; nothing here plays them. Adding an event
+  kind without a row does not compile.
+
+### `src/audio/` -- no SDL, no engine
+
+- `sound.h` -- `Sound`, and `RECIPES`: how each one is synthesised, a row apiece.
+  Header-only, so naming a sound needs no link.
+- `mixer.h` / `.cpp` -- `Mixer`: voices, the rain bed, master level and limiter,
+  into a buffer of stereo floats. Runs on the device's thread, so no allocation,
+  lock or clock. The samples don't depend on the size of the buffer asked for.
 
 ### `src/render/`
 
@@ -406,6 +418,9 @@ Arrows point from includer to included.
   `shell::Hud`. The game and `replay_shot` both draw through it. Every step needs
   its `after_step`, and it must be destroyed before the display. A frame is drawn
   through a shaken copy of its camera; the cursor is read through the camera.
+- `shell/audio_out.*` -- `AudioOut`: the SDL audio device and the `Mixer` behind it,
+  touched only under the device lock. With no device every call does nothing. Only
+  `main.cpp` makes one, so headless tools are silent.
 - `main.cpp` -- creates the window, owns the state the event switch dispatches
   to (menu, debug keys, scene index), runs the frame loop.
 
@@ -419,7 +434,8 @@ Arrows point from includer to included.
 3. **Step** (xN) -- `Session::step(input)` takes the oldest waiting command,
    records the input and calls `Run::step`: commands, brush, `Grid::update()`,
    player, dig tool, bow and arrows, enemies, win/loss check. Emits `events.h`
-   records.
+   records. `WorldView::after_step` turns them into shake, dust and sounds before
+   the next step clears them, and `AudioOut::play` takes the sounds then, per step.
 4. **Interpolate** -- player draw position blended by the pacer's alpha; camera
    follows.
 5. **Present** -- `present::paint_bodies` (loose bodies, drawn as turned
@@ -508,10 +524,11 @@ target).
 | `RENDER_SOURCES` | `slop_render` | `render/light`, `render/player_anim`, `render/cell_pack` (need engine) | no |
 | `BACKDROP_SOURCES` | `slop_backdrop` | `render/backdrop_set`, `render/mood` (no engine) | no |
 | `SCENE_PROP_SOURCES` | `slop_scene_props` | rest of `scene/` | no |
-| `PRESENT_SOURCES` | `slop_present` | `present/present` (needs engine) | include path only |
+| `PRESENT_SOURCES` | `slop_present` | `present/present`, `present/feedback` (needs engine) | include path only |
+| `AUDIO_SOURCES` | `slop_audio` | `audio/mixer` (no engine) | no |
 | `FRAME_SOURCES` | `slop_frame` | `render/frame`, `render/overlay`, `ui/*` | yes |
 | `GPU_SOURCES` | `slop_gpu` | `gpu/gl`, `gpu/gl_canvas`, `gpu/pipeline`, `gpu/program`, `gpu/targets` | yes |
-| `SHELL_SOURCES` | `slop_shell` | `shell/shell`, `shell/world_view` (needs all the others) | yes |
+| `SHELL_SOURCES` | `slop_shell` | `shell/shell`, `shell/world_view`, `shell/audio_out` (needs all the others) | yes |
 
 `SlopPhysics` links all of them plus SDL2. Each test links the fewest sets it
 can (see its comment in `CMakeLists.txt`). `sdl_boundary_test` runs the
@@ -548,6 +565,8 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   [view=X,Y|view=stand] [mood=<path>|mood=legacy]` saves one true GL frame of a
   scene or a recording (hidden window), the same bytes every time, for
   side-by-side looks; F12 in the game saves the presented GL frame.
+  `sound_probe <scene|log.rec|all> <out.wav> [steps]` does the same for sound, and
+  counts what was played.
 - `tools/*.py`: asset pipeline -- backdrop generators (`generate_bg_*.py`),
   props (`generate_props.py`), fixture scene (`generate_test_scene.py`), palette
   (`snap_to_palette.py`, `validate_palette.py`), player sheet

@@ -1,7 +1,9 @@
 #pragma once
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
+#include "audio/sound.h"
 #include "game/camera.h"
 #include "game/display.h"
 #include "game/scene_activation.h"
@@ -117,7 +119,7 @@ public:
 
     // Starts the walk cycle over, for a world that has been rebuilt.
     void reset_player() { anim_ = player_anim::State{}; }
-    // Drops the shake and the dust of a world that is gone.
+    // Drops the shake, the dust and the sounds not yet taken of a world that is gone.
     void reset_feedback() { feedback_.reset(); }
     // Which way the figure faces: the last direction actually pressed, so a player
     // standing still keeps facing where they were going. Per sample of the keys
@@ -132,6 +134,10 @@ public:
     // `follow_player` as draw_world takes it: a shake is felt from the player, or
     // from the middle of a view that has been detached from them.
     void after_step(const Session& session, bool follow_player);
+    // The sounds that step asked for, good until the next. Take them after every
+    // after_step and not once a frame: a frame can hold several steps. Nothing here
+    // plays them, so a headless tool that draws through this makes no noise.
+    std::span<const audio::Play> heard() const { return feedback_.heard(); }
     // How much of the shake to draw, 0 to 1. The caller gives 0 whenever the world
     // is not advancing: a shake is stepped by the world, so under a pause, a menu
     // or the end of a run it would otherwise hold the view off its place.

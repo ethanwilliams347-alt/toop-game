@@ -193,9 +193,9 @@ void test_settings_file() {
     check("settings: the old format's renderer= is read",
           load_settings(path).renderer == RendererChoice::Gl);
 
-    write("resolution=1x1\nrenderer=sdl\nshake=full\nfuture_key=7\n");
-    const DisplaySettings want{
-        WindowMode::Borderless, {3440, 1440}, false, RendererChoice::Gl, Shake::Low};
+    write("resolution=1x1\nrenderer=sdl\nshake=full\nsound=off\nfuture_key=7\n");
+    const DisplaySettings want{WindowMode::Borderless, {3440, 1440}, false,
+                               RendererChoice::Gl,     Shake::Low,   Sound::Low};
     check("settings: saving succeeds", save_settings(want, path));
     check("settings: what was saved loads back, every field", load_settings(path) == want);
     {
@@ -210,7 +210,8 @@ void test_settings_file() {
         check("settings: a rewritten key appears once, not beside its old value",
               text.find("resolution=") == text.rfind("resolution=") &&
                   text.find("resolution=1x1") == std::string::npos &&
-                  text.find("shake=") == text.rfind("shake="),
+                  text.find("shake=") == text.rfind("shake=") &&
+                  text.find("sound=") == text.rfind("sound="),
               text);
     }
 
@@ -226,7 +227,8 @@ void test_settings_file() {
     // Every value wrong. Each key falls back to its default on its own, rather
     // than the whole file being refused: there is nothing a player could do about
     // an error at launch that the menu cannot do better.
-    write("display=maximised\nvsync=maybe\nrenderer=vulkan\nshake=lots\nresolution=0x900\n");
+    write("display=maximised\nvsync=maybe\nrenderer=vulkan\nshake=lots\nsound=loud\nresolution="
+          "0x900\n");
     check("settings: unreadable values are the defaults", load_settings(path) == DisplaySettings{});
 
     std::remove(path);

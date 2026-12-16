@@ -159,6 +159,9 @@ held `F9` writes one recording.
 - **VSync:** on or off.
 - **Shake:** `OFF`, `LOW` or `FULL`: how much the view moves when something heavy
   lands or hits you. The dust stays either way.
+- **Sound:** `OFF`, `LOW` or `FULL`. The sounds are placeholders made by the game
+  itself. It is silent while another window has the focus, and if there is no audio
+  device it says so on stderr and plays on without.
 - **Renderer:** `SDL` or `OPENGL`. This one takes effect the next time the game
   starts (the row says `ON RESTART` until then).
 - **Apply** and **Quit.**
@@ -181,10 +184,11 @@ resolution=3440x1440
 vsync=on
 renderer=gl
 shake=full
+sound=full
 ```
 
 Any key left out keeps its default (windowed, the largest window that fits,
-VSync on, full shake, the OpenGL renderer, which falls back to SDL if
+VSync on, full shake and sound, the OpenGL renderer, which falls back to SDL if
 the driver can't run it), and lines the game doesn't recognise are kept when
 it rewrites the file. An older file holding only `resolution=` still loads, as
 a window of that size. A stored window that no longer fits opens at the largest
