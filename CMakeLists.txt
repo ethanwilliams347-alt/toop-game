@@ -244,6 +244,7 @@ target_link_libraries(slop_gpu PUBLIC SDL2-static)
 # in game/display.h and the suites behind it.
 set(SHELL_SOURCES
     src/shell/shell.cpp
+    src/shell/world_view.cpp
 )
 add_library(slop_shell OBJECT ${SHELL_SOURCES})
 target_include_directories(slop_shell PUBLIC src)
@@ -256,7 +257,7 @@ target_link_libraries(slop_shell PUBLIC SDL2-static)
 #
 # MSBuild also builds several projects at once -- Directory.Build.rsp in the
 # repo root passes it -m, as `cmake --build --parallel` would -- and the two
-# multiply. Here the product is bounded by the libraries' 24
+# multiply. Here the product is bounded by the libraries' 30
 # files, a few seconds of a couple of compiles per hardware thread; /MP over
 # the old per-target source lists would have been 20 projects of 10 to 26
 # files each. /MP implies /FS, so the ASan build's /Zi PDBs are safe.
