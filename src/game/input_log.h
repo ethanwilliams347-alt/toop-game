@@ -107,7 +107,14 @@ namespace input_log {
 //    of a body in flight; and a contact with the world is named by tag 0, not
 //    0xFF, which body 255 wore too. Layout unchanged; a version-13 log hands
 //    out different tags from its 255th body on, and solves differently there.
-constexpr uint32_t FORMAT_VERSION = 14;
+// 15: four changes that should each have moved this number and did not, taken
+//    together: a floating body's waterline is read per side and eased
+//    (bodies.cpp), a body shoves the player no faster than MAX_SHOVE_SPEED
+//    (box_body.h), and new liquid takes the scene's own colour (load_scene),
+//    which the fingerprints hash. Layout unchanged; a version-14 log replays
+//    into a different world from the first step anything floats or strikes the
+//    player, or liquid is painted on a map that has some.
+constexpr uint32_t FORMAT_VERSION = 15;
 
 // The longest scene name a log stores. Scene names are short identifiers
 // (text_record::name_ok); the cap is what lets read() refuse a corrupt
