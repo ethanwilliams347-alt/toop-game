@@ -867,6 +867,33 @@ int main() {
             std::printf("  rain: %d pixels changed, %d of them below the ground\n", wet, below);
             check("rain is drawn", wet > 500, std::to_string(wet));
             check("weather stops at solids", below == 0, std::to_string(below) + "; " + where);
+
+            // A roof above the window: none of the rain in those columns, and all of it
+            // in the rest.
+            std::vector<uint8_t> roofed(static_cast<size_t>(PADDED_W), uint8_t{0});
+            for (int x = 0; x < PADDED_W; ++x)
+                roofed[static_cast<size_t>(x)] = x >= 10 && x < PADDED_W / 2 ? 1 : 0;
+            rain.roofed = roofed.data();
+            rain.roofed_count = PADDED_W;
+            std::vector<uint32_t> roof_px;
+            check("a frame with a roof above it resolves", lit_draw(rain, roof_px), gl->error());
+            int leaks = 0, lost = 0, kept_off = 0;
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) {
+                    const size_t i = static_cast<size_t>(y) * W + x;
+                    const int cx =
+                        static_cast<int>(std::floor((static_cast<float>(x) + 0.5f - ox) / s));
+                    if (cx >= 10 && cx < PADDED_W / 2) {
+                        leaks += roof_px[i] != dry_px[i] ? 1 : 0;
+                        kept_off += rain_px[i] != dry_px[i] ? 1 : 0;
+                    } else {
+                        lost += roof_px[i] != rain_px[i] ? 1 : 0;
+                    }
+                }
+            check("no rain is drawn under a roof above the view", leaks == 0 && kept_off > 100,
+                  std::to_string(leaks) + " pixels, where " + std::to_string(kept_off) +
+                      " were wet without it");
+            check("...and beside it the rain is the same", lost == 0, std::to_string(lost));
         }
 
         // --- the cells' look (R4a/R4b: lit::CellLook, cells.frag u_look) ---

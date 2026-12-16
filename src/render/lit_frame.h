@@ -119,6 +119,11 @@ struct LitFrame {
     // The simulation step count: weather and grain are functions of it, never of
     // the wall clock, so a replay or a paused game draws the same frame.
     unsigned long long step = 0;
+    // While it rains, one byte per column of the cell pack: 1 where something above
+    // the window keeps the rain off (cell_pack::roofed_columns). Null for none.
+    // Points into the caller's buffer, which outlives the frame.
+    const uint8_t* roofed = nullptr;
+    int roofed_count = 0;
 };
 
 // How the cells themselves look under the multiply model (R4a/R4b): the mood's

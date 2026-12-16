@@ -4,7 +4,8 @@
 // or powder, a liquid's surface (u_stops_rain, from material_look::stops_rain) or
 // a loose body's hidden cell (the pack's HIDDEN bit, render/cell_pack.h). u_none
 // if the column is open all the way down. Rebuilt every lit frame from the pack
-// the light passes read, so it is never a frame behind the world.
+// the light passes read, so it is never a frame behind the world. Columns roofed over
+// above the window are set to 0 after this runs (LitFrame::roofed).
 uniform usampler2D u_cells;
 uniform float u_none;
 uniform float u_stops_rain[16];  // by ElementType, 0 or 1

@@ -149,4 +149,14 @@ private:
     int buf_w = 0, buf_h = 0;
 };
 
+// Which columns of a window starting at (x0, y0), w cells wide, are roofed over
+// above the window's top row: one byte a column, 1 where something between there and
+// the top of the world stops rain (stops_rain, material.h: what Grid::rain_reaches
+// asks, so the columns rain is not drawn in are the ones it does not fall in).
+//
+// The pack holds only the window, so without this a roof just above the view let the
+// rain be drawn under it, through to the first solid cell in sight. Columns off the
+// grid have no roof.
+void roofed_columns(const Grid& grid, int x0, int y0, int w, std::vector<uint8_t>& out);
+
 } // namespace cell_pack

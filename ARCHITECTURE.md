@@ -370,7 +370,8 @@ Arrows point from includer to included.
   layer's factor; `GlCanvas::set_fog`). Weather (R6, `weather.vert/.frag`) is
   instanced and stateless -- rain, wisps, dust as a function of index and
   step -- lit, and stopped at the first solid in each column
-  (`weather_top.frag`). Bloom (R5) is a half- to 1/16-resolution chain
+  (`weather_top.frag`), or kept out of it altogether by a roof above the window
+  (`cell_pack::roofed_columns`, `LitFrame::roofed`). Bloom (R5) is a half- to 1/16-resolution chain
   (`bloom_down/up.frag`) of over-threshold light; post (`post.frag`) adds it,
   tonemaps, grades through the mood's LUT strip (`tools/make_lut.py`),
   vignettes, adds per-step grain, then encodes. `Pipeline` times each pass

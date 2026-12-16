@@ -223,6 +223,7 @@ private:
     // The same window as per-cell material data, for cells.frag. GL only: the SDL
     // renderer has no shader to read it.
     cell_pack::CellPack cell_material_;
+    std::vector<uint8_t> roofed_;  // LitFrame::roofed, kept between frames
 
     bool lit_ = false;
     bool lit_failure_reported_ = false;  // once, not sixty times a second
