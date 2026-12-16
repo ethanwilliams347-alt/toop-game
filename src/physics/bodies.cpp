@@ -474,6 +474,10 @@ int Grid::start_body(const std::vector<int>& cells_of, int64_t vx, int64_t vy) {
     b.omega = 0;
     b.waterline = INT64_MAX;
     b.lift = 0;
+    b.told_loose = false;
+    b.hit_speed = b.hit_x = b.hit_y = 0;
+    b.land_step = b.splash_step = 0;
+    b.land_speed = 0;
     b.shape.clear();
     b.at.clear();
 
@@ -745,9 +749,11 @@ bool Grid::tip_move(Body& b) {
     // there is always one for it: push_aside never writes to them, so each still
     // empty one is free.
     size_t spare = 0;
+    ElementType wetted = ElementType::Empty;
     for (size_t k = 0; k < tip_displaced.size(); ++k) {
         Element e = tip_displaced[k];
         if (is_liquid(e.type)) {
+            wetted = e.type;
             const int gone = push_aside(tip_displaced_at[k], e, b.vx, b.vy);
             e.mass = static_cast<uint16_t>(e.mass - gone);
             if (e.mass == 0) continue;
@@ -757,6 +763,7 @@ bool Grid::tip_move(Body& b) {
             ++spare;
         if (spare < b.at.size()) write(b.at[spare++], e);
     }
+    if (wetted != ElementType::Empty) note_splash(b, wetted);
 
     // And the cells it has left that nothing has filled: the water beside them
     // closes in behind it.
@@ -768,6 +775,49 @@ bool Grid::tip_move(Body& b) {
     b.at.assign(tip_next.begin(), tip_next.end());
     b.moved = true;
     return true;
+}
+
+// --- the notes a body makes ---
+//
+// See "telling what happened" in grid.h. Each writes only what nothing in the
+// motion reads.
+
+void Grid::note_loosed(Body& b) {
+    // When it has come down a cell, not when it is made: a body is also made of a
+    // piece that is only leaned on, or shoved, or balanced to a rounding, and most
+    // of those go nowhere.
+    b.told_loose = true;
+    if (b.mass < NOTE_MIN_MASS) return;
+    const int at = b.at.front();
+    note(WorldNote::Kind::PieceLoosed, cells[at].type, static_cast<int>(b.cx / ONE),
+         static_cast<int>(b.cy / ONE), b.mass);
+}
+
+void Grid::note_landed(Body& b) {
+    if (b.mass < NOTE_MIN_MASS) return;
+    const bool same = b.land_step != 0 && step_count - b.land_step <= LAND_QUIET_STEPS;
+    b.land_step = step_count;
+    if (same && b.hit_speed <= 2 * b.land_speed) return;
+    b.land_speed = b.hit_speed;
+    // On the world's edge a contact can be at the far side of the last cell.
+    const int x = static_cast<int>(clamp64(b.hit_x / ONE, 0, width - 1));
+    const int y = static_cast<int>(clamp64(b.hit_y / ONE, 0, height - 1));
+    // The whole body's mass at the speed of the corner that hit: more than really
+    // arrives there when the rest of it is still turning, and near enough for how
+    // hard it looks.
+    note(WorldNote::Kind::PieceLanded, cells[b.at.front()].type, x, y,
+         mulq(b.mass, b.hit_speed));
+}
+
+void Grid::note_splash(Body& b, ElementType liquid) {
+    const int64_t speed2 = b.vx * b.vx + b.vy * b.vy;
+    if (b.mass < NOTE_MIN_MASS || speed2 < int64_t{BOUNCE_MIN_SPEED} * BOUNCE_MIN_SPEED) return;
+    const bool same = b.splash_step != 0 && step_count - b.splash_step <= SPLASH_QUIET_STEPS;
+    b.splash_step = step_count;
+    // Already afloat or under: it is moving about in the liquid, not going in.
+    if (same || b.waterline != INT64_MAX) return;
+    note(WorldNote::Kind::Splash, liquid, static_cast<int>(b.cx / ONE),
+         static_cast<int>(b.cy / ONE), mulq(b.mass, isqrt(speed2)));
 }
 
 int Grid::push_aside(int from, const Element& e, int64_t vx, int64_t vy) {
@@ -1478,6 +1528,21 @@ void Grid::solve_contacts() {
         relative(c, vx, vy);
         const int64_t vn = mulq(vx, c.nx) + mulq(vy, c.ny);
         c.target = vn < -BOUNCE_MIN_SPEED ? -mulq(c.target, vn) : 0;
+        // For the note (note_landed). Between two bodies it is the faster that
+        // lands, and the other that is landed on.
+        if (vn < -BOUNCE_MIN_SPEED) {
+            Body& a_hit = tip_bodies[c.self];
+            Body* hit = &a_hit;
+            if (c.other >= 0) {
+                Body& o = tip_bodies[c.other];
+                if (o.vx * o.vx + o.vy * o.vy > a_hit.vx * a_hit.vx + a_hit.vy * a_hit.vy) hit = &o;
+            }
+            if (-vn > hit->hit_speed) {
+                hit->hit_speed = -vn;
+                hit->hit_x = px;
+                hit->hit_y = py;
+            }
+        }
         c.acc_n = 0;
         c.acc_t = 0;
 
@@ -1827,6 +1892,7 @@ void Grid::step_tipping() {
     contacts.clear();
     for (int i = 0; i < tip_count; ++i) {
         tip_bodies[i].touching = tip_bodies[i].contact = false;
+        tip_bodies[i].hit_speed = 0;
         gather_contacts(i);
         apply_body_forces(tip_bodies[i]);
     }
@@ -1834,6 +1900,8 @@ void Grid::step_tipping() {
     // (body_coupling.cpp): one more force, answered by the same solve.
     apply_queued_impulses();
     solve_contacts();
+    for (int i = 0; i < tip_count; ++i)
+        if (tip_bodies[i].hit_speed > 0) note_landed(tip_bodies[i]);
 
     // Leaning wakes what it leans on. A body pressed sideways against a piece at
     // rest -- a domino that has gone over onto the next one, too slowly to count
@@ -1911,6 +1979,8 @@ void Grid::step_tipping() {
             snap_overhang(i, std::min<int64_t>(divq(b.pressed, BODY_GRAVITY), IMPACT_LOAD_MAX));
 
         advance_body(b);
+
+        if (!b.told_loose && b.cy - b.start_cy >= ONE) note_loosed(b);
 
         // Stopped? Held by something -- a contact, or the liquid it floats in --
         // and gone nowhere for BODY_SLEEP_STEPS: within half a cell anywhere on it

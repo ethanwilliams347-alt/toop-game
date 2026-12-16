@@ -2,6 +2,7 @@
 #include "element.h"
 #include "random.h"
 #include "fixed_trig.h"
+#include "world_note.h"
 #include <array>
 #include <vector>
 #include <cstdint>
@@ -147,6 +148,43 @@ public:
     // At rest is this AND has_pending_support_checks(); code asking whether the
     // world has settled has to ask both.
     int active_chunk_count() const;
+
+    // --- telling what happened ---
+    //
+    // What the last update() did that is worth seeing or hearing from outside,
+    // written down as it happened (world_note.h). Cleared at the start of each
+    // update(). Nothing in src/physics/ reads it.
+    //
+    // The same kind in the same chunk on the same step is one note, its amounts
+    // added, so a collapse reports places rather than pieces. NOTE_CAPACITY is
+    // what Run's EventLog leaves room for (game/run.h asserts it). Past it a note
+    // joins the last of its kind, and only a kind with none is dropped and counted.
+    static constexpr int NOTE_CAPACITY = 48;
+    int note_count() const { return notes_used; }
+    const WorldNote& world_note(int i) const { return notes[static_cast<size_t>(i)]; }
+    int notes_dropped() const { return notes_lost; }
+
+    // A landing or a splash is told from this speed up, in cells a step: the speed
+    // from which an impact bounces. A body at rest presses at 9/40, one step's
+    // gravity, so lying still is never near it.
+    //
+    // And only of a body with some weight to it, in Material::weight units: under
+    // NOTE_MIN_MASS, which is four cells of stone, seventeen of wood or twenty-five
+    // of charcoal, it is a crumb. A burning beam sheds those for as long as it
+    // burns, and told one by one they were most of what it reported.
+    static constexpr int NOTE_MIN_MASS = 100;
+
+    // Hits within LAND_QUIET_STEPS of the last are the same landing -- the other
+    // corner coming down, a slide over rough ground -- and each one renews that.
+    // Unless one is more than twice as fast as the one told: then the first was
+    // only a corner touching, and this is the landing.
+    static constexpr int LAND_QUIET_STEPS = 12;
+    // The same for a body pushing liquid aside at that speed.
+    static constexpr int SPLASH_QUIET_STEPS = 30;
+    // A cell catching within this many steps of another, in its chunk or one beside
+    // it, is the same fire spreading; so a burning beam is one ignition however
+    // long it takes to burn. Dousing likewise.
+    static constexpr int FIRE_QUIET_STEPS = 120;
 
     // Whether the chunk containing (x, y) is one of them. Out of bounds is false --
     // there is no chunk there to be awake.
@@ -336,6 +374,20 @@ private:
     // off ambient, so the skip needs no reads. Conservative by construction: it
     // can only ever say "maybe warm" of a chunk that has cooled down again.
     std::vector<uint8_t> chunk_warm;
+
+    // See "telling what happened". The two clocks hold, per chunk, the step
+    // something in it last caught or was last doused; 0 is never.
+    std::array<WorldNote, NOTE_CAPACITY> notes{};
+    int notes_used = 0;
+    int notes_lost = 0;
+    std::vector<uint64_t> chunk_ignited;
+    std::vector<uint64_t> chunk_doused;
+
+    // Adds a note, or its amount to the one it belongs to.
+    void note(WorldNote::Kind kind, ElementType material, int x, int y, int64_t amount);
+    // The same for one cell catching or going out, by the FIRE_QUIET_STEPS rule.
+    void note_fire(WorldNote::Kind kind, std::vector<uint64_t>& clock, ElementType material, int x,
+                   int y);
 
     // Marks every chunk the 3x3 around (x, y) touches as warm -- the same box
     // mark_dirty wakes, for the same reason: a warm cell's neighbours are the
@@ -1324,9 +1376,25 @@ private:
         int reach = 1;  // furthest cell centre from the centre of mass, whole cells, rounded up
         int64_t grip = 0, bounce = 0;  // its material's, 16.16 fractions
 
+        // For the notes ("telling what happened") and nothing else; the solve and
+        // the motion never read them. Whether it has been told as loose; the
+        // fastest it closed on anything this step and where; when it last hit
+        // something fast, and how fast the hit that was told was; and when it last
+        // pushed liquid aside fast. Steps, 0 for never.
+        bool told_loose = false;
+        int64_t hit_speed = 0, hit_x = 0, hit_y = 0;
+        uint64_t land_step = 0;
+        int64_t land_speed = 0;
+        uint64_t splash_step = 0;
+
         std::vector<BodyCell> shape;  // as it was when it started
         std::vector<int> at;  // where each of those cells is now (grid index)
     };
+
+    // The three notes a body can make, each asked once at the point it is decided.
+    void note_loosed(Body& b);
+    void note_landed(Body& b);
+    void note_splash(Body& b, ElementType liquid);
 
     std::vector<Body> tip_bodies;
     int tip_count = 0;  // live bodies are tip_bodies[0, tip_count)

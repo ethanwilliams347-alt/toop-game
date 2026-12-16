@@ -218,6 +218,10 @@ what each scene does in numbers and pictures; run it after turning any of these.
 | `SETTLE_STEPS` | [present.h](src/present/present.h) | 10 | Steps over which a body's sprite eases onto the pose its cells will take. Shorter snaps; longer looks like sliding into place. Presentation only. |
 | `LOAD_SCAN` | [grid.h](src/physics/grid.h) | 48 | Tallest column of sand counted as load on a piece. Taller is a ceiling that holds itself. |
 | `BODY_MAX_STEPS` | [grid.h](src/physics/grid.h) | 1800 | Safety cap: a body still moving after this many steps is frozen where it is. |
+| `NOTE_MIN_MASS` | [grid.h](src/physics/grid.h) | 100 | Lightest body (in `weight` units) whose coming loose, landing or splashing is reported to the outside: 4 cells of stone, 17 of wood, 25 of charcoal. Lower and a burning beam's crumbs all raise dust. Reports only; the motion never reads it. |
+| `LAND_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 12 | Hits this close together are one landing, unless a later one is over twice as fast. Longer swallows a tumble's separate knocks. Reports only. |
+| `SPLASH_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 30 | The same for a body going into liquid. Reports only. |
+| `FIRE_QUIET_STEPS` | [grid.h](src/physics/grid.h) | 120 | How long a place and its neighbours must go without anything catching before the next counts as a new fire. Dousing likewise. Reports only. |
 
 ---
 
@@ -669,3 +673,9 @@ Record adjustments to tuning parameters and their rationale here.
   the share falls with the square of how near the layer is to the world, so the
   mountains (depth about 0.7) take about 2%. The world, sprites and each lamp's
   own hot core are unchanged.
+- **2026-12-15 -- the world reports what it does** (`NOTE_MIN_MASS` 100,
+  `LAND_QUIET_STEPS` 12, `SPLASH_QUIET_STEPS` 30, `FIRE_QUIET_STEPS` 120, new). A
+  collapse, a landing, a splash and a fire each write one event for the frame to
+  react to. These decide what counts as one. A wooden beam burning from end to end
+  made 161 before the mass floor, most of them crumbs of charcoal, and 24
+  after. Nothing in the simulation reads them, so no movement changed.

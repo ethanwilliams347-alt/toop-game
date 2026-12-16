@@ -357,6 +357,13 @@ if(BUILD_TESTING)
     target_link_libraries(run_test PRIVATE slop_engine)
     add_test(NAME run_test COMMAND run_test)
 
+    # What the world says it did: how many of which note a scripted collapse, fire,
+    # flood or raft makes, and that a world at rest makes none.
+    add_executable(world_note_test tests/test_world_note.cpp)
+    target_include_directories(world_note_test PRIVATE src tests)
+    target_link_libraries(world_note_test PRIVATE slop_engine)
+    add_test(NAME world_note_test COMMAND world_note_test)
+
     # The step loop's no-allocation invariant, by counting: this executable
     # replaces global operator new, so it is its own target and links nothing
     # that would bring a second definition.
