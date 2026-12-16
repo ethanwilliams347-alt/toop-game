@@ -116,7 +116,15 @@
 //         reflect   liquid surface reflection, 0..1
 //         spec      specular sheen, 0..1
 //         depth     liquid depth tint, 0..1
-//       Each of the last five defaults to 0.
+//       Each of the last five defaults to 0. A field that the drawing of that
+//       material never reads is refused, even at 0. What each one takes follows
+//       from its class in render/material_look.h (takes()), today:
+//         Sand                   tint rim
+//         Wall, Wood, Charred    tint texture strength rim
+//         Water                  tint texture strength reflect spec depth
+//         Oil                    tint spec depth
+//         Steam                  tint
+//         Fire                   tint, which colours only the sparks it throws
 //
 // A full example (a night mood for the tarn):
 //

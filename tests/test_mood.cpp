@@ -155,10 +155,15 @@ int main() {
     }
     {
         const Result r = parse("light_model legacy\nmaterial Charred tint=2,0,0.5\n"
-                               "material Sand texture=sand_grain\n");
+                               "material Sand rim=0.2\n"
+                               "material Wood texture=wood_grain\n"
+                               "material Water texture=ripples strength=0.5\n"
+                               "material Oil spec=1 depth=0.5\nmaterial Steam tint=1,1,2\n"
+                               "material Fire tint=1,1,1\nmaterial Wall rim=1\n");
         check("material: every non-Empty material name works, tint up to 2",
               r.ok && r.m.look(ElementType::Charred).set &&
-                  r.m.look(ElementType::Sand).texture == "sand_grain",
+                  r.m.look(ElementType::Wood).texture == "wood_grain" &&
+                  approx(r.m.look(ElementType::Oil).spec, 1.0f),
               r.error);
     }
     {
@@ -258,13 +263,47 @@ int main() {
     rejects("reject: material Empty", M + "material Empty tint=1,1,1\n", 2);
     rejects("reject: material with no name", M + "material\n", 2);
     rejects("reject: material with no field", M + "material Sand\n", 2);
-    rejects("reject: material named twice", M + "material Sand rim=1\nmaterial Sand spec=1\n", 3);
+    rejects("reject: material named twice", M + "material Sand rim=1\nmaterial Sand tint=1,1,1\n", 3);
     rejects("reject: material tint above 2", M + "material Sand tint=1,2.5,1\n", 2);
-    rejects("reject: material texture with an extension", M + "material Sand texture=a.bmp\n", 2);
-    rejects("reject: material texture with a folder", M + "material Sand texture=a/b\n", 2);
-    rejects("reject: material strength above 1", M + "material Sand strength=1.1\n", 2);
+    rejects("reject: material texture with an extension", M + "material Wall texture=a.bmp\n", 2);
+    rejects("reject: material texture with a folder", M + "material Wall texture=a/b\n", 2);
+    rejects("reject: material strength above 1", M + "material Wall strength=1.1\n", 2);
     rejects("reject: material repeated key", M + "material Sand rim=0.1 rim=0.2\n", 2);
     rejects("reject: material unknown key", M + "material Sand gloss=1\n", 2);
+    // Every field on a material whose drawing never reads it, even at 0, with the
+    // material and the field in the message; and every other pair still loads.
+    // Written out, not asked of material_look::takes, which is what it checks.
+    {
+        const std::pair<const char*, const char*> takes[] = {
+            {"Sand", " tint rim "},
+            {"Water", " tint texture strength reflect spec depth "},
+            {"Wall", " tint texture strength rim "},
+            {"Wood", " tint texture strength rim "},
+            {"Oil", " tint spec depth "},
+            {"Steam", " tint "},
+            {"Fire", " tint "},
+            {"Charred", " tint texture strength rim "},
+        };
+        const std::pair<const char*, const char*> fields[] = {
+            {"tint", "1,1,1"}, {"texture", "a"}, {"strength", "0"}, {"rim", "0"},
+            {"reflect", "0"},  {"spec", "0"},    {"depth", "0"},
+        };
+        for (const auto& [name, taken] : takes)
+            for (const auto& [key, value] : fields) {
+                const std::string line =
+                    std::string("material ") + name + " " + key + "=" + value + "\n";
+                const Result r = parse(M + line);
+                const bool legal =
+                    std::string(taken).find(" " + std::string(key) + " ") != std::string::npos;
+                if (legal)
+                    check(("takes: " + line.substr(0, line.size() - 1)).c_str(), r.ok, r.error);
+                else
+                    check(("reject: no effect: " + line.substr(0, line.size() - 1)).c_str(),
+                          !r.ok && r.error.find(":2: material " + std::string(name) + ": " + key +
+                                                "= has no effect") != std::string::npos,
+                          r.error);
+            }
+    }
     rejects("reject: a bad line after good ones loses the whole file",
             M + "ambient 0.5 0.5 0.5\nlight x=1 y=1 color=1,1,1 radius=1\nvignette 2\n", 4);
     std::remove(TMP);

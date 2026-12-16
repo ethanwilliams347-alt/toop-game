@@ -89,7 +89,7 @@ is required unless marked optional.
 | `grain` | `g` | 0..1 | 0 |
 | `weather` | `none` \| `rain`\|`fog`\|`dust` `density=d angle=deg speed=s` | `none` takes no fields; d 0..1, angle -90..90 from straight down (+ leans to +x), s 0..2000 cells/s | `none` |
 | `light` (repeatable, up to 64) | `x=c y=c color=r,g,b radius=c [flicker=f]` | world cells 0..999999; colour 0..8; 0 < radius <= 1024 cells; flicker 0..1 optional | -- |
-| `material` (repeatable, once per material) | `<Name> [tint=r,g,b] [texture=stem] [strength=] [rim=] [reflect=] [spec=] [depth=]` | Name spelled as in `MATERIALS` (`Sand Water Wall Wood Oil Steam Fire Charred`, not `Empty`); at least one field; tint 0..2 each; the rest 0..1 | tint 1, no texture, rest 0 |
+| `material` (repeatable, once per material) | `<Name> [tint=r,g,b] [texture=stem] [strength=] [rim=] [reflect=] [spec=] [depth=]` | Name spelled as in `MATERIALS` (`Sand Water Wall Wood Oil Steam Fire Charred`, not `Empty`); at least one field; tint 0..2 each; the rest 0..1. A field that does nothing to that material is an error: all take `tint`; Sand also `rim`; Wall, Wood, Charred also `texture strength rim`; Water also `texture strength reflect spec depth`; Oil also `spec depth` (`src/render/material_look.h`) | tint 1, no texture, rest 0 |
 
 An example, trimmed from `assets/bg_tarn/bg_tarn_noir_mood.txt`:
 

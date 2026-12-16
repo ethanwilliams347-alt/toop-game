@@ -6,6 +6,7 @@
 #include <sstream>
 #include <string_view>
 #include <utility>
+#include "render/material_look.h"
 #include "util/text_record.h"
 
 namespace mood {
@@ -86,6 +87,35 @@ bool element_named(const std::string& name, ElementType& out) {
         }
     }
     return false;
+}
+
+// A `material` line's fields by key, and where each number goes (none for the
+// two that are not one number).
+struct MaterialKey {
+    const char* key;
+    material_look::Field field;
+    float MaterialLook::*number;
+};
+constexpr MaterialKey MATERIAL_KEYS[] = {
+    {"tint", material_look::Field::Tint, nullptr},
+    {"texture", material_look::Field::Texture, nullptr},
+    {"strength", material_look::Field::Strength, &MaterialLook::strength},
+    {"rim", material_look::Field::Rim, &MaterialLook::rim},
+    {"reflect", material_look::Field::Reflect, &MaterialLook::reflect},
+    {"spec", material_look::Field::Spec, &MaterialLook::spec},
+    {"depth", material_look::Field::Depth, &MaterialLook::depth},
+};
+
+// "tint=, rim=": the keys that do something to material `t`.
+std::string keys_taken(ElementType t) {
+    std::string s;
+    for (const MaterialKey& k : MATERIAL_KEYS) {
+        if (!material_look::takes(material_look::row(t).shade, k.field)) continue;
+        if (!s.empty()) s += ", ";
+        s += k.key;
+        s += '=';
+    }
+    return s;
 }
 
 std::string material_names() {
@@ -382,15 +412,23 @@ bool load(const std::string& path, Mood& out, std::string* error) {
                 return fail(msg);
             }
             if (kvs.empty())
-                return fail("material " + name +
-                            " names no field (tint=, texture=, strength=, rim=, reflect=, "
-                            "spec=, depth=)");
+                return fail("material " + name + " names no field (" + keys_taken(t) + ")");
             for (const KeyValue& kv : kvs) {
-                float* unit = nullptr;
-                if (kv.key == "tint") {
+                const auto* const key =
+                    std::find_if(std::begin(MATERIAL_KEYS), std::end(MATERIAL_KEYS),
+                                 [&](const MaterialKey& k) { return kv.key == k.key; });
+                if (key == std::end(MATERIAL_KEYS))
+                    return fail("'" + kv.key +
+                                "=' is not a material field (tint=, texture=, strength=, rim=, "
+                                "reflect=, spec=, depth=)");
+                // Even at 0: a key that is there reads as a number worth tuning.
+                if (!material_look::takes(material_look::row(t).shade, key->field))
+                    return fail("material " + name + ": " + kv.key +
+                                "= has no effect on it (it takes " + keys_taken(t) + ")");
+                if (key->field == material_look::Field::Tint) {
                     if (!parse_rgb_commas(kv.value, 0.0f, 2.0f, look.tint))
                         return fail("tint='" + kv.value + "' is not r,g,b, each 0 to 2");
-                } else if (kv.key == "texture") {
+                } else if (key->field == material_look::Field::Texture) {
                     // A bare stem: the folder (assets/materials/) and the
                     // extension are the format's, so neither can be mistyped.
                     if (!text_record::name_ok(kv.value))
@@ -398,24 +436,11 @@ bool load(const std::string& path, Mood& out, std::string* error) {
                                     "' is not a tile name (a bare stem under assets/materials/, "
                                     "no extension)");
                     look.texture = kv.value;
-                } else if (kv.key == "strength") {
-                    unit = &look.strength;
-                } else if (kv.key == "rim") {
-                    unit = &look.rim;
-                } else if (kv.key == "reflect") {
-                    unit = &look.reflect;
-                } else if (kv.key == "spec") {
-                    unit = &look.spec;
-                } else if (kv.key == "depth") {
-                    unit = &look.depth;
                 } else {
-                    return fail("'" + kv.key +
-                                "=' is not a material field (tint=, texture=, strength=, rim=, "
-                                "reflect=, spec=, depth=)");
+                    float& number = look.*(key->number);
+                    if (!text_record::decimal(kv.value, number) || !in_range(number, 0.0f, 1.0f))
+                        return fail(kv.key + "='" + kv.value + "' is not a number from 0 to 1");
                 }
-                if (unit &&
-                    (!text_record::decimal(kv.value, *unit) || !in_range(*unit, 0.0f, 1.0f)))
-                    return fail(kv.key + "='" + kv.value + "' is not a number from 0 to 1");
             }
         } else {
             return fail("'" + kind +
