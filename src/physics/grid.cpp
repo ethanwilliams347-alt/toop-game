@@ -2376,7 +2376,8 @@ void Grid::step_cell(int x, int y) {
     // cell step_thermal turned away at its door, which is nearly all of them, and the
     // compiler joins the two exits: testing rain_now_ for each awake cell instead cost
     // a dry world about 6% of a busy step.
-    if (warm && rain_now_ > 0 && current.temperature > AMBIENT_TEMPERATURE + 1 && step_rain(x, y)) return;
+    if (warm && rain_now_ > 0 && current.temperature > AMBIENT_TEMPERATURE + 1 && step_rain(x, y))
+        return;
 
     // Chained rather than written as two independent checks, because nothing that
     // emits is itself a flame and this runs for every awake cell in the world every
