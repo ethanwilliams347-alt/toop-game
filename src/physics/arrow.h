@@ -84,7 +84,8 @@ public:
     // distance a shot is usually taken at -- a body's width to half a screen --
     // the droop has to stay inside the target or aiming at a body stops meaning
     // hitting it. At this value a shot across 160 cells drops about eight, which
-    // is still a visible arc and still lands in the chest when aimed at the head.
+    // is still a visible arc and still lands in the chest when aimed at the head. At
+    // 260 it dropped about 19 and hit the ground in front of what it was aimed at.
     static constexpr fx::v GRAVITY = fx::from_int(150);
     static constexpr fx::v MAX_FALL_SPEED = fx::from_int(500);
 

@@ -47,6 +47,8 @@ root, so they load `tests/fixtures/...` directly; tools write there via
   or a mood file (READMEs aside). A layer that was cut goes to `wip/` or is
   deleted. A mood no scene names yet is the one exception: `mood_test` still
   parses it, so it is held to the format while it waits for its scene row.
+- **Generated sets name their generator** (`tools/generate_<set>.py`) in the
+  README, and the generator is named after the set.
 
 ## Mood files: `assets/<set>/<set>[_<variant>]_mood.txt`
 
@@ -56,9 +58,11 @@ per-material looks. A scene names one with `mood=<set>/<file>_mood.txt` in
 `scenes.txt`; without one it draws in the built-in `legacy` mood, which is the
 look the game had before moods. Render data only -- nothing in a mood changes
 the simulation. Rain and wind are facts about the world, so they are `rain=` and
-`wind=` on the scene's row, and a mood that says `weather rain` is refused. The
-parser and the authoritative spec are
-`src/render/mood.h`; this is the summary.
+`wind=` on the scene's row.
+
+**The format -- every record, its range, its default and a full example -- is the
+comment at the top of [src/render/mood.h](../src/render/mood.h).** It isn't repeated
+here; a copy that was had already lost a record. What follows is naming and layout.
 
 - **Naming:** the file ends `_mood.txt` (the scene list refuses anything else)
   and, like every file in a set's folder, starts with the set's name.
@@ -68,55 +72,6 @@ parser and the authoritative spec are
   rule. A `grade` LUT is a plain `.bmp` name in that same folder; a material
   `texture=` is a bare stem resolved to `assets/materials/<stem>.bmp`.
   `mood_test` checks both exist.
-- **All or nothing:** the first bad line rejects the whole file with
-  `path:line: why`, and the game logs it and draws `legacy`.
-
-One record per line, `#` comments, records in any order. Fields are separated
-by whitespace, so a colour that is a record's own fields is three words
-(`ambient 0.2 0.25 0.4`) and a colour inside a `key=` field uses commas
-(`color=1,0.6,0.25`). Numbers are plain decimals (`0.5`, `.5`, `-1`; never
-`1e3`, `+1`, `0.5f`); `x=`/`y=` are whole cells. Every record except `light`
-and `material` at most once, every `key=` at most once per line; every field
-is required unless marked optional.
-
-| Record | Fields | Range / meaning | Default |
-|---|---|---|---|
-| `light_model` | `legacy` \| `multiply` | **required.** `legacy` only adds light; `multiply` is albedo x (ambient + sun + lights) + emissive | -- |
-| `ambient` | `r g b` | 0..8 each, linear (above 1 is over-bright). `multiply` only | `1 1 1` |
-| `sun` | `r g b dir=x,y [shadow=on\|off]` | colour 0..8; `dir` is the way light travels, +y **down**, each -1..1, not both 0 (normalised); `shadow` optional. `multiply` only | none (`shadow` on) |
-| `fog` | `r g b near=d far=d amount=a` | colour 0..1; depth `d` = 1 - layer parallax factor (0 world plane, 1 sky), 0 <= near < far <= 1; amount 0..1 | none |
-| `bloom` | `threshold=t strength=s` | t 0..16 (linear luminance), s 0..4 | none |
-| `grade` | `<file>.bmp` | LUT strip in this folder (`tools/make_lut.py`) | none |
-| `vignette` | `v` | 0..1 | 0 |
-| `grain` | `g` | 0..1 | 0 |
-| `weather` | `none` \| `fog`\|`dust` `density=d speed=s` | drawn while it is not raining, at the angle of the row's `wind=`; `none` takes no fields; d 0..1, s 0..2000 cells/s | `none` |
-| `rain` | `speed=s` | how fast rain is drawn falling, 0..2000 cells/s; how hard and at what lean is the row's `rain=` and `wind=` | 240 |
-| `light` (repeatable, up to 64) | `x=c y=c color=r,g,b radius=c [flicker=f]` | world cells 0..999999; colour 0..8; 0 < radius <= 1024 cells; flicker 0..1 optional | -- |
-| `material` (repeatable, once per material) | `<Name> [tint=r,g,b] [texture=stem] [strength=] [rim=] [reflect=] [spec=] [depth=]` | Name spelled as in `MATERIALS` (`Sand Water Wall Wood Oil Steam Fire Charred`, not `Empty`); at least one field; tint 0..2 each; the rest 0..1. A field that does nothing to that material is an error: all take `tint`; Sand also `rim`; Wall, Wood, Charred also `texture strength rim`; Water also `texture strength reflect spec depth`; Oil also `spec depth` (`src/render/material_look.h`) | tint 1, no texture, rest 0 |
-
-An example, trimmed from `assets/bg_tarn/bg_tarn_noir_mood.txt`:
-
-```
-light_model multiply
-ambient 0.18 0.22 0.34
-sun 0.10 0.12 0.20 dir=0.3,1 shadow=off       # moonlight
-fog 0.10 0.12 0.18 near=0.1 far=0.9 amount=0.7
-bloom threshold=0.9 strength=0.6
-grade bg_tarn_noir_grade.bmp
-vignette 0.35
-grain 0.04
-rain speed=240
-light x=210 y=150 color=1,0.62,0.25 radius=48 flicker=0.1   # sodium lamp
-light x=420 y=140 color=0.2,0.9,1.4 radius=30 flicker=0.3   # neon
-material Water tint=0.7,0.85,0.9 reflect=0.6 spec=0.4 depth=0.5
-material Wall texture=materials_rock strength=0.35 rim=0.5
-```
-
-The smallest mood is the single line `light_model legacy`, which loads equal
-to the built-in `legacy` mood. A daylight mood that only grades the colours is
-`light_model legacy` plus `grade`.
-- **Generated sets name their generator** (`tools/generate_<set>.py`) in the
-  README, and the generator is named after the set.
 
 ## Adding or renaming something
 

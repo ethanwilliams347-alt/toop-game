@@ -119,7 +119,8 @@ public:
     void gpu_ms(float out[TIMER_COUNT], bool wait);
 
     // How far the sun's shadow march looks, in cells. A cell with no occluder
-    // within this many cells toward the sun is in full sun.
+    // within this many cells toward the sun is in full sun. Most of a screen's height
+    // at the shipped scales, so an overhang anywhere in view shades what is under it.
     static constexpr int SUN_MARCH_CELLS = 96;
 
 private:

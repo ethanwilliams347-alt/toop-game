@@ -15,8 +15,7 @@
 // other ending, and any folder but the scene's own backdrop= one). A scene that
 // names none gets mood::legacy(), which is exactly today's look. mood_test
 // parses every *_mood.txt under assets/, used by a scene or not, and checks
-// that its grade and textures exist. assets/README.md has this format as a
-// table; this comment is the authority.
+// that its grade and textures exist. This comment is the only copy of the format.
 //
 // --- why a file ------------------------------------------------------------------
 //
@@ -148,7 +147,7 @@
 //     light x=210 y=150 color=1,0.62,0.25 radius=48 flicker=0.1   # sodium lamp
 //     light x=420 y=140 color=0.2,0.9,1.4 radius=30 flicker=0.3   # neon
 //     material Water tint=0.7,0.85,0.9 reflect=0.6 spec=0.4 depth=0.5
-//     material Wall texture=wall_rock strength=0.35 rim=0.5
+//     material Wall texture=materials_rock strength=0.35 rim=0.5
 //
 // The smallest file is one line, `light_model legacy`, and loads equal to
 // mood::legacy().

@@ -124,7 +124,8 @@ inline constexpr Material MATERIALS[] = {
     {  "Sand",   0xFFC6A970,      6,  MoveKind::Powder,     150,      0,  false,       30,     0,      0,  ElementType::Count,      0,      16,    60,       0,         0 },
     // Water is teal rather than blue for compositing reasons: the backdrop behind
     // it is a cool blue, and a blue liquid seen through a gap read as a hole in the
-    // world.
+    // world. Spread 6: at 5 it read as thick, and 7 and 8 ran little faster but
+    // sloshed for longer before settling (fluid_probe's dam break).
     {  "Water",  0xFF2E7F96,      5,  MoveKind::Liquid,     100,      6,  false,      120,     0,      0,  ElementType::Count,      0,      10,     0,       0,         0 },
     // The two structural materials. Density is what lets an unsupported slab sink
     // through a fluid it lands in rather than perch on top of it. Wall conducts

@@ -96,7 +96,8 @@ struct Species {
     // Below this share of the pixels it was born with, it collapses -- the "it is
     // mostly sand now" rule.
     int collapse_percent;
-    // At most this many pixels burn per burn tick, lowest first.
+    // At most this many pixels burn per burn tick, lowest first. With no cap, a
+    // flame took every pixel it touched at once: both feet, on contact.
     int burn_pixels_per_tick;
 
     // Powder does not stop it: it stands on whatever is under a drift and
@@ -405,7 +406,8 @@ inline constexpr Species FISH{
             .breathe_steps = 90,
             .breathe = rig::deg(5),
             // Back over the head toward the tail, then over the top and down the
-            // front: a cast.
+            // front: a cast. At -80 the arm only lifted over the snout, which read
+            // as a wave and not a wind-up.
             .raise = rig::deg(-130),
             .strike = rig::deg(25),
             .strike_steps = 6,
@@ -481,6 +483,8 @@ inline constexpr tentacle::Set ANGLER_TENTACLES{
             .step_lead = fx::from_ratio(1, 2),
             .foot_probe = 4,
             .step_lift = 5,
+            // At a third, a near-straight front leg could not buckle toward a foot
+            // brought in closer, and was drawn never lifting.
             .bow = fx::ONE,
             // A body that settles in about half a second and just overshoots,
             // so a footfall reads as weight landing rather than a spring. Two
@@ -491,9 +495,10 @@ inline constexpr tentacle::Set ANGLER_TENTACLES{
             .body_tilt = rig::deg(12),
             .footfall_dip = fx::from_ratio(1, 4),
             // Up to chase speed in about ten steps and to patrol in five: a
-            // lunge that builds rather than a switch. A degree of lean for
-            // each cell a second gained in a step, so setting off pitches it
-            // forward about four degrees, under body_tilt.
+            // lunge that builds rather than a switch. Half a degree of lean
+            // for each cell a second gained in a step, so setting off pitches it
+            // forward about two degrees; at a whole one the body was tilted three
+            // pixels on flat ground.
             .walk_accel = fx::from_int(4),
             .accel_lean = rig::deg(1) / 2,
             // About a third of a second to swing across to a new spot, and a
