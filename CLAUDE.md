@@ -41,13 +41,14 @@ turn them into `add_test()`.
   clang-format/clang-tidy, `ruff`, and a configured `build/`; diffs against
   `origin/main`, else `main` — pass `--base <ref>` otherwise). It runs `tools/code_cleanup.py`:
   clang-format on the changed lines, clang-tidy on the changed C++ files, ruff on
-  the changed Python files, then the Release build and ctest. Formatting is
+  the changed Python files, then the Release build and ctest. That run is the full
+  suite: where a rule below needs ctest, it counts, so don't run it twice. Formatting is
   limited to changed lines because the tree predates `.clang-format`, and a
   whole-file reformat in a feature branch buries the real change and conflicts
   with every other open branch — don't run `clang-format -i` over whole files. Fix
   a tidy finding, or silence it at that line with `// NOLINT(check-name)` and a
   comment saying why; never edit `.clang-tidy` to make one change pass.
-- **`src/physics/`:** run the full ctest suite. `golden_frame_test` must pass
+- **`src/physics/`:** the full ctest suite. `golden_frame_test` must pass
   unchanged — it checksums a composited frame, so a new checksum means visible
   output changed; confirm that was intended before re-baselining. Run
   `grid_bench --focus` before and after in the same sitting and report both;
@@ -67,7 +68,8 @@ turn them into `add_test()`.
   `-DSLOP_BENCH_PAD=16` (or `32`). Background is in `tests/bench_grid.cpp` and
   `CMakeLists.txt`.
 - **Feel constants:** update `TUNING.md` in the same commit (value, the file that
-  declares it, and a `History` entry with the reason). Rows link files, never
+  declares it, what turning it does). The reason, and what was tried instead, goes in
+  the comment above the constant and nowhere else. Rows link files, never
   lines; `tuning_test` finds each constant by name and rejects `#L` anchors.
 
 ## Code conventions
@@ -79,6 +81,9 @@ turn them into `add_test()`.
   `Camera::DEFAULT_SCALE` screen pixels (scenes may override the scale).
 - Comments explain *why*, at the point of use, and are fairly long — match the
   surrounding density.
+- One home per fact: link to it instead of copying it. File formats live in the
+  parser's header, open work in [ROADMAP.md](ROADMAP.md), finished work in git. Don't
+  write counts that go stale (suites, recordings) into docs.
 - `/W4 /permissive-` with zero warnings; keep it that way.
 - Tests are plain C++ executables returning non-zero on failure — no framework.
 - Adding, moving or renaming anything under `assets/`: follow

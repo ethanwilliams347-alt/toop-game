@@ -213,10 +213,10 @@ public:
     // settling against it -- and over it the damage is the excess, in whole
     // cells a second, times the share of the two masses that is the body's
     // (a stone slab many times the player's weight hits with nearly all of it,
-    // a plank its own weight with half), over IMPACT_DAMAGE_DIVISOR. A stone
-    // slab dropped from a body height lands at about 180 cells a second and
-    // takes a quarter of the bar; from two and a half, two fifths; one at a
-    // body's terminal speed, near 450, most of it.
+    // a plank its own weight with half), over IMPACT_DAMAGE_DIVISOR. The speed
+    // is held to MAX_SHOVE_SPEED before it gets here, which a stone slab passes
+    // within a body height's fall, so one takes a bit under a fifth of the bar
+    // from there or from any higher.
     static constexpr fx::v IMPACT_SAFE_SPEED = fx::from_int(60);
     static constexpr int IMPACT_DAMAGE_DIVISOR = 4;
 

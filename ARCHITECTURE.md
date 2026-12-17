@@ -296,7 +296,7 @@ Arrows point from includer to included.
   SDL renderer, draws today's look. `mood::fill_lit` turns one, with the
   world's rain and wind (`Grid::environment()`), into the
   pipeline's numbers (`lit::LitFrame`) and the cell look
-  (`lit::CellLook`). F3 (GL) reloads the active scene's mood file in place. Format: `src/render/mood.h`, summary in `assets/README.md`.
+  (`lit::CellLook`). F3 (GL) reloads the active scene's mood file in place. Format: `src/render/mood.h`.
 - `material_look.h` -- how each material is drawn: a constexpr row per
   `ElementType` with its class (`Shade`: air, powder, solid, clear, film, vapour,
   flame), emission, material-view colour and glow when hot (`Heat`: colour, the
@@ -554,7 +554,7 @@ compiler on a one-line probe with `slop_engine`'s include path and fails if
   bloom only adds light, weather stops at solids, the cell look's water lets
   the backdrop through; needs a GL 3.3
   context, returns 77 = skipped without one), `alloc_test` (allocations in a replayed step),
-  `replay_test` (four committed recordings in shipped scenes, fingerprinted
+  `replay_test` (committed recordings in shipped scenes, fingerprinted
   along the way; `replay_bless` rewrites them, by hand only),
   `tuning_test` (`TUNING.md` vs. the constants it names), `sdl_boundary_test`.
 - `tests/bench_grid.cpp` -> `grid_bench`: timings incl. a replayed session. Not

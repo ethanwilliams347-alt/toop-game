@@ -147,7 +147,8 @@ inline constexpr int MAX_SHOVE = Grid::MAX_FALL_SPEED + 2;
 // share of it that is. Form drag, which grows with speed, as v / (1 + k v) with v
 // in cells a step -- the loose bodies' form, so a fall into a pool is slowed
 // hard at the surface and never turned back -- and a viscous share per step,
-// which is what brings a box sinking to a slow, steady rate.
+// which is what brings a box sinking to a slow, steady rate. Both were first twice
+// this, and a stroke underwater climbed about a cell a beat, which read as stuck.
 inline constexpr fx::v WADE_FORM_DRAG = fx::from_ratio(1, 8);
 inline constexpr fx::v WADE_DRAG = fx::from_ratio(1, 32);
 // The share of its walking speed a box loses all the way under: legs pushing

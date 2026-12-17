@@ -1249,7 +1249,9 @@ private:
 
     // Passes the contact solver makes over a body's contacts per step. Each pass
     // spreads the impulses a little further through the contacts that share them;
-    // eight is where a slab resting on two points stops visibly sagging into one.
+    // eight is where a slab resting on two points stops visibly sagging into one,
+    // but at eight a stack of six blocks could not carry its top blocks' weight
+    // down to the bottom one and never went over.
     static constexpr int BODY_SOLVER_PASSES = 32;
 
     // How much of last step's impulse a contact starts this step with (see the
@@ -1356,7 +1358,8 @@ private:
     // filling or draining, or a raft drifting into another, in a few seconds.
     // At 1/32 the narrowest ponds still bobbed half a cell for up to 1800
     // steps, at 1/64 for up to 650; at this every narrow pond in body_probe's
-    // `pile` scene is at rest within 280.
+    // `pile` scene is at rest within 280. Doubling LIQUID_DRAG instead did not
+    // stop the bob: the lift lagging the raft is what fed it, not too little drag.
     static constexpr fx::v WATERLINE_EASE = fx::from_ratio(1, 128);
 
     // BODY_SLEEP_DRIFT for a body held only by liquid. A body afloat drifts in

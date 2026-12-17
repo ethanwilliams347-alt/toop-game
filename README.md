@@ -38,7 +38,7 @@ just test
 .\build\Release\grid_bench.exe
 ```
 
-- There are 31 test suites, one per concern: one per `tests/test_*.cpp`, plus
+- There is one test suite per concern: one per `tests/test_*.cpp`, plus
   `sdl_boundary_test`, which checks that the simulation never sees SDL
   (`ctest -N` lists them). All are headless except `gl_frame_test`, which needs
   an OpenGL 3.3 context and reports itself skipped without one.
@@ -57,7 +57,7 @@ just test
 A recording stops loading when the log format's version moves, which a change to
 the simulation does, so an old `session.rec` is usually refused.
 
-`replay_test` replays three committed recordings (`tests/fixtures/replay_*.rec`,
+`replay_test` replays committed recordings (`tests/fixtures/replay_*.rec`,
 made from scripts in `tests/replay_fixtures.h`) and compares fingerprints along
 the way. A refactor has to leave them alone. After a change that was meant to
 alter the simulation, run `.\build\Release\replay_bless.exe all` from the repo
@@ -66,24 +66,13 @@ root and commit what it rewrites.
 ## Manual check
 
 The suites test each mechanic alone. After changes to `src/physics/`,
-`src/game/` or `main.cpp`, play through this list to check they still work
-together.
+`src/game/` or `main.cpp`, also play for a few minutes to see that they still
+work together:
 
-| # | Check | Expected |
-|---|---|---|
-| 1 | Launch | The game opens on the `empty` scene. `F7` moves to the next scene, whose terrain is visible at once, and the console's `Scene: …, N cells placed` line shows a large `N`. |
-| 2 | Movement | Walking, jumping and landing are flush with the ground, walls block, and one-cell steps need no jump. |
-| 3 | Flight | Holding jump in the air beats the wings in countable, laboured strokes, not a hover. |
-| 4 | Digging | Left-click carves a hole, and undercutting sand makes the pile above it fall in. |
-| 5 | Materials | Sand slopes, water levels out, oil floats, and steam rises. |
-| 6 | Fire | Fire runs along wood and burns out, water beside fire makes steam, and steam drips back as water. |
-| 7 | Settling | Left alone, the HUD's awake-chunk count returns to 0. |
-| 8 | Structures | An unsupported wall or wood shape falls as one piece, and a supported one never drifts. |
-| 9 | Depth | Background layers scroll at different rates with no seams. |
-| 10 | The run | Falls and fire hurt, death shows `YOU DIED`, `R` restarts, and reaching the marker at the east end of a terrain scene shows `OBJECTIVE REACHED`. |
-| 11 | Enemies | Shot limbs fall off as sand, and a head shot collapses the body. |
-| 12 | Stability | Minutes of all of the above together run with no crash or slowdown. |
-| 13 | Display | Each display mode in the settings menu applies, `Enter` keeps it, and a change left alone goes back after 10 seconds. |
+1. Press `F7` through every scene. Each loads with its terrain and layers in place.
+2. In one terrain scene, walk, fly, dig, pour water and sand, burn some wood, and
+   cut a wall loose. Then stop: the HUD's awake-chunk count returns to 0.
+3. Spawn a troll (`Y`), shoot it, die to it, and press `R`.
 
 ## Controls
 
